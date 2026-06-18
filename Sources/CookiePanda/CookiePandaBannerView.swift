@@ -1,15 +1,13 @@
 import SwiftUI
 
-/// tvOS consent banner. Renders a centered modal by default — TV remotes
-/// don't have a great affordance for tiny corner cards, so a full-attention
-/// dialog is the right interaction. Focus rings come for free from SwiftUI
-/// on tvOS; we keep button styles deliberately large.
+/// tvOS consent banner — a full-screen 10-foot layout (the validated Cookie
+/// Panda monochrome design): dark surface, brand mark + title + message on the
+/// left, large remote-navigable buttons. Focused button fills (focus_style
+/// "fill"); unfocused buttons are outlined.
 public struct CookiePandaBannerView: View {
     let config: BannerConfig
     let onAcceptAll: () -> Void
     let onRejectAll: () -> Void
-
-    @Environment(\.colorScheme) private var scheme
 
     public init(
         config: BannerConfig,
@@ -23,60 +21,88 @@ public struct CookiePandaBannerView: View {
 
     public var body: some View {
         ZStack {
-            Color.black.opacity(0.55).ignoresSafeArea()
+            config.backgroundDarkColor.swiftUIColor.ignoresSafeArea()
 
-            VStack(alignment: .leading, spacing: 28) {
-                Text(config.title)
-                    .font(.system(size: 44, weight: .bold))
-                    .foregroundStyle(textColor)
-
-                Text(config.message)
-                    .font(.system(size: 26))
-                    .foregroundStyle(textColor.opacity(0.75))
-                    .lineLimit(nil)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 20) {
-                    if config.showReject {
-                        Button(action: onRejectAll) {
-                            Text(config.rejectText)
-                                .font(.system(size: 26, weight: .semibold))
-                                .padding(.horizontal, 36)
-                                .padding(.vertical, 18)
-                                .frame(minWidth: 260)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                    }
-
-                    Button(action: onAcceptAll) {
-                        Text(config.acceptText)
-                            .font(.system(size: 26, weight: .bold))
-                            .padding(.horizontal, 36)
-                            .padding(.vertical, 18)
-                            .frame(minWidth: 260)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(config.primaryColor.swiftUIColor)
-                    .controlSize(.large)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 14) {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(light)
+                        .frame(width: 36, height: 36)
+                        .overlay(Image(systemName: "circle.grid.2x2.fill").font(.system(size: 18)).foregroundStyle(dark))
+                    Text("Cookie Panda").font(.system(size: 22)).foregroundStyle(light.opacity(0.85))
                 }
-                .padding(.top, 12)
+
+                Spacer()
+
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(config.title)
+                        .font(.system(size: 48, weight: .bold))
+                        .foregroundStyle(light)
+                    Text(config.message)
+                        .font(.system(size: 26))
+                        .foregroundStyle(light.opacity(0.7))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: 900, alignment: .leading)
+
+                HStack(spacing: 24) {
+                    Button(config.acceptText, action: onAcceptAll)
+                        .buttonStyle(TVConsentButtonStyle(config: config))
+                    if config.showReject {
+                        Button(config.rejectText, action: onRejectAll)
+                            .buttonStyle(TVConsentButtonStyle(config: config))
+                    }
+                }
+                .padding(.top, 36)
+
+                Spacer()
+
+                HStack(spacing: 8) {
+                    Spacer()
+                    Image(systemName: "av.remote").font(.system(size: 22))
+                    Text("Navigate with your remote").font(.system(size: 22))
+                }
+                .foregroundStyle(light.opacity(0.45))
             }
-            .padding(60)
-            .frame(maxWidth: 1100, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 32)
-                    .fill(backgroundColor)
-                    .shadow(color: .black.opacity(0.45), radius: 40, y: 20)
-            )
             .padding(80)
         }
     }
 
-    private var textColor: Color {
-        (scheme == .dark ? config.textDarkColor : config.textColor).swiftUIColor
+    private var light: Color { config.textDarkColor.swiftUIColor }
+    private var dark: Color { config.backgroundDarkColor.swiftUIColor }
+}
+
+/// Focus-fill button style for the 10-foot UI.
+struct TVConsentButtonStyle: ButtonStyle {
+    let config: BannerConfig
+    func makeBody(configuration: Configuration) -> some View {
+        TVConsentButtonLabel(config: config, configuration: configuration)
     }
-    private var backgroundColor: Color {
-        (scheme == .dark ? config.backgroundDarkColor : config.backgroundColor).swiftUIColor
+}
+
+private struct TVConsentButtonLabel: View {
+    let config: BannerConfig
+    let configuration: ButtonStyle.Configuration
+    @Environment(\.isFocused) private var isFocused
+
+    private var light: Color { config.textDarkColor.swiftUIColor }
+    private var dark: Color { config.backgroundDarkColor.swiftUIColor }
+
+    var body: some View {
+        configuration.label
+            .font(.system(size: 28, weight: .semibold))
+            .padding(.horizontal, 44)
+            .padding(.vertical, 22)
+            .foregroundStyle(isFocused ? dark : light)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(isFocused ? light : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(isFocused ? Color.clear : light.opacity(0.3), lineWidth: 1.5)
+            )
+            .scaleEffect(isFocused ? 1.06 : 1)
+            .animation(.easeOut(duration: 0.12), value: isFocused)
     }
 }

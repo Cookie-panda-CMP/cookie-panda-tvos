@@ -1,16 +1,18 @@
 # CookiePanda (tvOS)
 
-Consent banner for **Apple TV apps (tvOS 16+)** and iOS 15+. Swift Package, SwiftUI, no third-party dependencies.
+Native consent management for **Apple TV (tvOS 16+)** and iOS 15+. Swift Package,
+SwiftUI, zero third-party dependencies.
+
+- Spec-valid **TC string** + **Google AC string** encoded **on-device** (byte-for-byte
+  parity with the web/Flutter encoders, verified on the Apple TV simulator).
+- Writes the standard **`IABTCF_*` keys** to `UserDefaults.standard` (unprefixed)
+  so ad SDKs read consent.
+- Full-screen **10-foot UI** with remote/D-pad focus (focused button fills),
+  monochrome Cookie Panda default theme.
 
 ## Install
 
-Xcode → **File ▸ Add Packages…** → paste this repo's URL, target `sdks/tvos/CookiePanda`.
-
-Or in `Package.swift`:
-
-```swift
-.package(url: "https://github.com/IntegratedUnits/cookie-panda.git", from: "0.1.0")
-```
+Swift Package Manager — add the package and depend on `CookiePanda`.
 
 ## Use
 
@@ -20,58 +22,45 @@ import CookiePanda
 
 @main
 struct MyApp: App {
-  var body: some Scene {
-    WindowGroup {
-      MyHomeView()
-        .cookiePanda(
-          token: "cp_xxx_your_app_token",
-          apiBaseUrl: URL(string: "https://edge.cookiepanda.example.com")!
-        )
+    var body: some Scene {
+        WindowGroup {
+            MyHomeView()
+                .cookiePanda(
+                    token: "cp_your_app_token",
+                    apiBaseUrl: URL(string: "https://edge.cookiepanda.app")!
+                )
+        }
     }
-  }
 }
 ```
 
-That's the integration. On first launch the banner appears as a centered modal (the right interaction for a TV remote — large focusable buttons, focus rings come for free from SwiftUI). After the user picks Accept or Reject:
+The banner overlays on first launch; an already-decided viewer sees nothing.
 
-- Consent is stored in `UserDefaults.standard` under our own key + the IAB-mandated keys (`IABTCF_CmpSdkID`, `IABTCF_TCString`, `IABTCF_PurposeConsents`, `IABTCF_gdprApplies`, …) — most tvOS ad SDKs read those automatically.
-- The choice is posted to your edge service (`POST /v1/consents` with `source: "tvos"`).
-- The banner stays hidden on subsequent launches.
+## What it does
 
-## Languages built in
+1. Fetches config (`/v1/config/{token}?platform=tv`); falls back to the
+   monochrome default offline.
+2. In a TCF jurisdiction, fetches the GVL + edge ATP list to disclose vendors +
+   Google ad partners.
+3. On Accept-all / Reject-all, builds the TC + AC string on-device, writes the
+   `IABTCF_*` keys, and `POST`s consent (`app_token`, `tcf_string`, `gac_string`,
+   `source: ctv`).
 
-`en`, `de`, `fr`, `es`, `it`, `nl`, `pt`, `pl`, `ja`, `ar`. Customer-managed overrides in the designer take priority. Anything else falls back to English.
+## API
 
-Override the locale per-launch:
+`.cookiePanda(token:apiBaseUrl:locale:rememberDecision:onChange:)`
 
-```swift
-.cookiePanda(
-  token: "cp_xxx",
-  apiBaseUrl: ...,
-  locale: "fr"
-)
-```
+| Param | Default | Notes |
+|-------|---------|-------|
+| `token` | required | App token from the admin. |
+| `apiBaseUrl` | required | Edge base URL. |
+| `locale` | device | Force a short code, e.g. `"de"`. |
+| `rememberDecision` | `true` | Skip if consent is already stored. |
+| `onChange` | — | `(ConsentCategories) -> Void`. |
 
-## API surface
+## Status
 
-| Type | Notes |
-|------|-------|
-| `View.cookiePanda(...)` | The integration entry point |
-| `ConsentCategories` | `acceptAll`, `necessaryOnly`, plus the four bool fields |
-| `BannerConfig` | The rendered banner — fetched from `/v1/config/{token}` and merged with translations |
-| `CookiePandaStorage` | Direct read/write to UserDefaults if you need it |
-| `CookiePandaAPI` | Bare HTTP client; the modifier uses it internally |
-
-## What's NOT in v0.1
-
-- **No "Customize" detail view** — the banner only has Accept / Reject. Per-category toggles land in v0.2 (TV remote ergonomics need care).
-- **TC string is a stub** — full IAB TCF v2.2 client encoder ports from `sdks/web/src/tcf/encoder.ts` in v0.2.
-- **No IDFA collection / ATT prompt** — system-level concern; up to the host app.
-- **No iOS Live Activities / Dynamic Island integration** — out of scope.
-
-## Roadmap
-
-- v0.1 — banner, modal layout, 10-lang i18n, IABTCF storage, edge-go API ← here
-- v0.2 — TCF v2.2 client encoder, Customize view, IDFA-aware subject_id
-- v0.3 — IAB GPP (USNAT, etc.) for US-state apps
-- v0.4 — Per-vendor opt-out view
+Engine parity-tested on the Apple TV simulator (`xcodebuild test`); UI builds for
+tvOS. A granular "Manage options" preferences screen (per-purpose) is on the
+roadmap — the first surface is Accept-all / Reject-all (consent-only, full
+Reject parity).
