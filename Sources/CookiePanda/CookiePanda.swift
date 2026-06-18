@@ -194,6 +194,19 @@ struct CookiePandaContainer<Child: View>: View {
         }
 
         CookiePandaStorage.save(categories: categories)
+
+        // Fan consent out to every App Attribution Partner SDK linked into the
+        // app (AppsFlyer, Adjust, Firebase, …) — zero host code. CTV apps use
+        // the same MMPs as mobile.
+        AapForwarder.forward(DmaConsent.from(
+            advertising: categories.advertising,
+            analytics: categories.analytics,
+            purposes: selection.purposes,
+            gdprApplies: r?.tcfApplies == true,
+            tcString: tc,
+            acString: ac
+        ))
+
         let subject = CookiePandaStorage.getOrCreateSubjectId()
         do {
             let api = CookiePandaAPI(baseUrl: apiBaseUrl)
