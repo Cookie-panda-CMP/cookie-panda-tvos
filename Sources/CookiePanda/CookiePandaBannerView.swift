@@ -27,12 +27,16 @@ public struct CookiePandaBannerView: View {
             config.backgroundDarkColor.swiftUIColor.ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 14) {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(light)
-                        .frame(width: 36, height: 36)
-                        .overlay(Image(systemName: "circle.grid.2x2.fill").font(.system(size: 18)).foregroundStyle(dark))
-                    Text("Cookie Panda").font(.system(size: 22)).foregroundStyle(light.opacity(0.85))
+                // Cookie Panda brand mark — server-controlled; hidden only for a
+                // paid, branding-removed tenant.
+                if config.showPoweredBy {
+                    HStack(spacing: 14) {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(light)
+                            .frame(width: 36, height: 36)
+                            .overlay(Image(systemName: "circle.grid.2x2.fill").font(.system(size: 18)).foregroundStyle(dark))
+                        Text("Cookie Panda").font(.system(size: 22)).foregroundStyle(light.opacity(0.85))
+                    }
                 }
 
                 Spacer()

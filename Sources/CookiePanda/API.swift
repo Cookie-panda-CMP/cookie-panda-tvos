@@ -160,6 +160,9 @@ public actor CookiePandaAPI {
             layout: BannerLayout(rawValue: behavior["layout"] as? String ?? "modal") ?? .modal,
             showReject: behavior["show_reject"] as? Bool ?? true,
             showSettings: behavior["show_settings"] as? Bool ?? false,
+            // Branding is server-controlled (edge injects this at banner top level);
+            // false only for a paid, branding-removed tenant. Defaults true.
+            showPoweredBy: bannerRaw["show_powered_by"] as? Bool ?? true,
             respectGpc: behavior["respect_gpc"] as? Bool ?? true,
             primaryColor:        .hex(colors["primary"] as? String,         fallback: mono),
             primaryTextColor:    .hex(colors["primary_text"] as? String,    fallback: .init(r: 255, g: 255, b: 255)),

@@ -45,6 +45,7 @@ public struct BannerConfig: Codable, Equatable, Sendable {
     public var layout: BannerLayout
     public var showReject: Bool
     public var showSettings: Bool
+    public var showPoweredBy: Bool
     public var respectGpc: Bool
 
     public var primaryColor: ColorRGB
@@ -64,6 +65,7 @@ public struct BannerConfig: Codable, Equatable, Sendable {
         layout: BannerLayout = .modal,    // TV default: modal so it's hard to miss
         showReject: Bool = true,
         showSettings: Bool = false,        // simpler on TV remote; toggle in v0.2
+        showPoweredBy: Bool = true,
         respectGpc: Bool = true,
         primaryColor: ColorRGB = .init(r: 21, g: 23, b: 28),     // Cookie Panda monochrome (#15171C)
         primaryTextColor: ColorRGB = .init(r: 255, g: 255, b: 255),
@@ -81,6 +83,7 @@ public struct BannerConfig: Codable, Equatable, Sendable {
         self.layout = layout
         self.showReject = showReject
         self.showSettings = showSettings
+        self.showPoweredBy = showPoweredBy
         self.respectGpc = respectGpc
         self.primaryColor = primaryColor
         self.primaryTextColor = primaryTextColor
