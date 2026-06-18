@@ -1,0 +1,21 @@
+name: CookiePandaExample
+options:
+  bundleIdPrefix: app.cookiepanda
+  deploymentTarget:
+    tvOS: "16.0"
+packages:
+  CookiePanda:
+    path: ..
+targets:
+  CookiePandaExample:
+    type: application
+    platform: tvOS
+    sources: [Sources]
+    dependencies:
+      - package: CookiePanda
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.cookiepanda.example
+        TARGETED_DEVICE_FAMILY: "3"
+        SWIFT_VERSION: "5.9"
