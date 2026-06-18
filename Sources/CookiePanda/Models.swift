@@ -65,10 +65,10 @@ public struct BannerConfig: Codable, Equatable, Sendable {
         showReject: Bool = true,
         showSettings: Bool = false,        // simpler on TV remote; toggle in v0.2
         respectGpc: Bool = true,
-        primaryColor: ColorRGB = .init(r: 99, g: 102, b: 241),
+        primaryColor: ColorRGB = .init(r: 21, g: 23, b: 28),     // Cookie Panda monochrome (#15171C)
         primaryTextColor: ColorRGB = .init(r: 255, g: 255, b: 255),
         backgroundColor: ColorRGB = .init(r: 255, g: 255, b: 255),
-        backgroundDarkColor: ColorRGB = .init(r: 11, g: 11, b: 14),
+        backgroundDarkColor: ColorRGB = .init(r: 21, g: 23, b: 28),
         textColor: ColorRGB = .init(r: 10, g: 10, b: 12),
         textDarkColor: ColorRGB = .init(r: 250, g: 250, b: 250)
     ) {

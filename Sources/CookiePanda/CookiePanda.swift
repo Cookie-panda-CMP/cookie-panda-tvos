@@ -71,14 +71,20 @@ struct CookiePandaContainer<Child: View>: View {
     @State private var ready = false
     @State private var showBanner = false
 
+    @State private var remote: RemoteConfig?
+    @State private var allVendors: Set<Int> = []
+    @State private var allAtp: Set<Int> = []
+    @State private var gvlVersion = 0
+    @State private var lang = "EN"
+
     var body: some View {
         ZStack {
             child
             if ready && showBanner {
                 CookiePandaBannerView(
                     config: banner,
-                    onAcceptAll: { Task { await commit(.acceptAll) } },
-                    onRejectAll: { Task { await commit(.necessaryOnly) } }
+                    onAcceptAll: { Task { await commit(.acceptAll(allVendors: allVendors, allAcProviders: allAtp)) } },
+                    onRejectAll: { Task { await commit(.rejectAll) } }
                 )
                 .transition(.opacity)
             }
@@ -92,25 +98,31 @@ struct CookiePandaContainer<Child: View>: View {
             return
         }
 
+        let api = CookiePandaAPI(baseUrl: apiBaseUrl)
         var fetched: RemoteConfig?
-        do {
-            let api = CookiePandaAPI(baseUrl: apiBaseUrl)
-            fetched = try await api.fetchConfig(token: token)
-        } catch {
-            // network fail → use bundled defaults
-        }
+        do { fetched = try await api.fetchConfig(token: token) } catch { /* defaults */ }
+        remote = fetched
 
         var b = fetched?.banner ?? BannerConfig()
         let locale = Translations.normalize(
             localeOverride ?? Locale.current.language.languageCode?.identifier
         )
+        lang = locale.uppercased()
         let bundled = Translations.forLocale(locale)
         let customer = fetched?.translations[locale] ?? [:]
-
         for (k, v) in bundled { apply(&b, key: k, value: v) }
         for (k, v) in customer { apply(&b, key: k, value: v) }
-
         banner = b
+
+        // Disclose the full vendor + ad-partner sets in TCF jurisdictions.
+        if fetched?.tcfApplies == true {
+            if let gvl = try? await api.fetchGVL(gvlUrl: fetched?.gvlUrl) {
+                allVendors = gvl.vendors
+                gvlVersion = gvl.version
+            }
+            if let atp = try? await api.fetchATP() { allAtp = atp }
+        }
+
         ready = true
         showBanner = true
     }
@@ -127,24 +139,55 @@ struct CookiePandaContainer<Child: View>: View {
         }
     }
 
-    private func commit(_ c: ConsentCategories) async {
-        // Stub TC string until the v0.2 encoder ships.
-        let tc = "CQAAAAAAAAAAAAAAAAAAAAAAAA"
-        CookiePandaStorage.save(categories: c, tcString: tc, gdprApplies: true)
+    private func commit(_ selection: TcfSelection) async {
+        let categories = selection.categories
+        let r = remote
+        var tc = ""
+        var ac = ""
+
+        if r?.tcfApplies == true {
+            let strings = buildConsentStrings(
+                selection: selection,
+                cmpId: r?.cmpId ?? 0,
+                cmpVersion: r?.cmpVersion ?? 1,
+                consentLanguage: lang,
+                publisherCountryCode: r?.country ?? "AA",
+                vendorListVersion: gvlVersion > 0 ? gvlVersion : (r?.vendorListVersion ?? 0),
+                disclosedVendors: allVendors,
+                disclosedAc: allAtp
+            )
+            tc = strings.tcString
+            ac = strings.acString
+            IABKeys.write(
+                tcString: tc,
+                addtlConsent: ac,
+                gdprApplies: true,
+                cmpId: r?.cmpId ?? 0,
+                cmpVersion: r?.cmpVersion ?? 1,
+                publisherCC: r?.country ?? "",
+                purposeConsents: selection.purposes,
+                specialFeatureOptIns: selection.specialFeatures,
+                vendorConsents: selection.vendors
+            )
+        }
+
+        CookiePandaStorage.save(categories: categories)
         let subject = CookiePandaStorage.getOrCreateSubjectId()
         do {
             let api = CookiePandaAPI(baseUrl: apiBaseUrl)
             try await api.recordConsent(
                 token: token,
                 subjectId: subject,
-                categories: c,
+                categories: categories,
                 tcString: tc,
-                userAgent: "CookiePanda-tvOS/0.1"
+                acString: ac,
+                source: "ctv",
+                userAgent: "CookiePanda-tvOS/0.2"
             )
         } catch {
-            // offline → stored locally, will retry on next launch
+            // offline → stored locally, retried next launch
         }
-        onChange?(c)
+        onChange?(categories)
         withAnimation { showBanner = false }
     }
 }
