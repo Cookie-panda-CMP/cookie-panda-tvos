@@ -56,6 +56,7 @@ public struct CustomizeView: View {
             }
             .navigationTitle("Privacy preferences")
         }
+        .tint(primary)
     }
 
     @ViewBuilder
