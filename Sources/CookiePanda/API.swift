@@ -11,6 +11,20 @@ public struct RemoteConfig: Sendable {
     public let gvlUrl: String?
 }
 
+public struct GvlVendor: Identifiable, Sendable {
+    public let id: Int
+    public let name: String
+    public let purposes: [Int]
+    public let policyUrl: String?
+
+    public init(id: Int, name: String, purposes: [Int], policyUrl: String?) {
+        self.id = id
+        self.name = name
+        self.purposes = purposes
+        self.policyUrl = policyUrl
+    }
+}
+
 public enum CookiePandaAPIError: Error {
     case badResponse(Int)
     case decoding
@@ -53,7 +67,7 @@ public actor CookiePandaAPI {
     }
 
     /// Global Vendor List → (version, live vendor ids).
-    public func fetchGVL(gvlUrl: String?) async throws -> (version: Int, vendors: Set<Int>) {
+    public func fetchGVL(gvlUrl: String?) async throws -> (version: Int, vendors: [GvlVendor]) {
         let url = URL(string: (gvlUrl?.isEmpty == false ? gvlUrl! : defaultGvlUrl)) ?? URL(string: defaultGvlUrl)!
         let (data, response) = try await session.data(from: url)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
@@ -61,15 +75,17 @@ public actor CookiePandaAPI {
             throw CookiePandaAPIError.decoding
         }
         let version = (raw["vendorListVersion"] as? NSNumber)?.intValue ?? 0
-        var ids = Set<Int>()
+        var list = [GvlVendor]()
         if let vendors = raw["vendors"] as? [String: Any] {
             for (key, value) in vendors {
-                guard let id = Int(key) else { continue }
-                if let v = value as? [String: Any], v["deletedDate"] != nil { continue }
-                ids.insert(id)
+                guard let id = Int(key), let v = value as? [String: Any], v["deletedDate"] == nil else { continue }
+                let name = v["name"] as? String ?? "Vendor \(id)"
+                let purposes = (v["purposes"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue } ?? []
+                list.append(GvlVendor(id: id, name: name, purposes: purposes, policyUrl: v["policyUrl"] as? String))
             }
         }
-        return (version, ids)
+        list.sort { $0.name.lowercased() < $1.name.lowercased() }
+        return (version, list)
     }
 
     /// Google ATP provider ids from the edge mirror.

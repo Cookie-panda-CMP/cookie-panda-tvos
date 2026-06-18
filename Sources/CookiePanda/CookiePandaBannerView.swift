@@ -8,15 +8,18 @@ public struct CookiePandaBannerView: View {
     let config: BannerConfig
     let onAcceptAll: () -> Void
     let onRejectAll: () -> Void
+    let onManage: () -> Void
 
     public init(
         config: BannerConfig,
         onAcceptAll: @escaping () -> Void,
-        onRejectAll: @escaping () -> Void
+        onRejectAll: @escaping () -> Void,
+        onManage: @escaping () -> Void = {}
     ) {
         self.config = config
         self.onAcceptAll = onAcceptAll
         self.onRejectAll = onRejectAll
+        self.onManage = onManage
     }
 
     public var body: some View {
@@ -52,6 +55,8 @@ public struct CookiePandaBannerView: View {
                         Button(config.rejectText, action: onRejectAll)
                             .buttonStyle(TVConsentButtonStyle(config: config))
                     }
+                    Button("Manage options", action: onManage)
+                        .buttonStyle(TVConsentButtonStyle(config: config))
                 }
                 .padding(.top, 36)
 

@@ -72,10 +72,13 @@ struct CookiePandaContainer<Child: View>: View {
     @State private var showBanner = false
 
     @State private var remote: RemoteConfig?
-    @State private var allVendors: Set<Int> = []
+    @State private var allVendors: [GvlVendor] = []
     @State private var allAtp: Set<Int> = []
     @State private var gvlVersion = 0
     @State private var lang = "EN"
+    @State private var showCustomize = false
+
+    private var vendorIds: Set<Int> { Set(allVendors.map(\.id)) }
 
     var body: some View {
         ZStack {
@@ -83,10 +86,29 @@ struct CookiePandaContainer<Child: View>: View {
             if ready && showBanner {
                 CookiePandaBannerView(
                     config: banner,
-                    onAcceptAll: { Task { await commit(.acceptAll(allVendors: allVendors, allAcProviders: allAtp)) } },
-                    onRejectAll: { Task { await commit(.rejectAll) } }
+                    onAcceptAll: { Task { await commit(.acceptAll(allVendors: vendorIds, allAcProviders: allAtp)) } },
+                    onRejectAll: { Task { await commit(.rejectAll) } },
+                    onManage: { showCustomize = true }
                 )
                 .transition(.opacity)
+                .fullScreenCover(isPresented: $showCustomize) {
+                    CustomizeView(
+                        config: banner,
+                        vendors: allVendors,
+                        onSave: { purposes, sf, vendors in
+                            showCustomize = false
+                            let hasAd = !purposes.isDisjoint(with: [2, 3, 4, 5, 6, 11])
+                            Task { await commit(TcfSelection(
+                                purposes: purposes, specialFeatures: sf, vendors: vendors,
+                                acProviders: hasAd ? allAtp : [])) }
+                        },
+                        onAcceptAll: {
+                            showCustomize = false
+                            Task { await commit(.acceptAll(allVendors: vendorIds, allAcProviders: allAtp)) }
+                        },
+                        onClose: { showCustomize = false }
+                    )
+                }
             }
         }
         .task { await bootstrap() }
@@ -153,7 +175,7 @@ struct CookiePandaContainer<Child: View>: View {
                 consentLanguage: lang,
                 publisherCountryCode: r?.country ?? "AA",
                 vendorListVersion: gvlVersion > 0 ? gvlVersion : (r?.vendorListVersion ?? 0),
-                disclosedVendors: allVendors,
+                disclosedVendors: vendorIds,
                 disclosedAc: allAtp
             )
             tc = strings.tcString
