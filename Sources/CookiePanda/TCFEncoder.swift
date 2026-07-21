@@ -82,7 +82,7 @@ public struct TcfInput {
         consentLanguage: String,
         publisherCountryCode: String,
         vendorListVersion: Int,
-        tcfPolicyVersion: Int = 4,
+        tcfPolicyVersion: Int = 5,
         isServiceSpecific: Bool = true,
         purposeConsents: Set<Int> = [],
         purposeLITransparency: Set<Int> = [],

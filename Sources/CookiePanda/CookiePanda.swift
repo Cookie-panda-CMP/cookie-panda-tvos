@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.3.0"
+    public static let version = "0.3.1"
 }
 
 /// The view modifier app authors actually call. Wrap your root view:

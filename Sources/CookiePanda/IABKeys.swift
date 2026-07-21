@@ -32,7 +32,7 @@ public enum IABKeys {
     ) {
         defaults.set(cmpId, forKey: "IABTCF_CmpSdkID")
         defaults.set(cmpVersion, forKey: "IABTCF_CmpSdkVersion")
-        defaults.set(4, forKey: "IABTCF_PolicyVersion")
+        defaults.set(5, forKey: "IABTCF_PolicyVersion")
         defaults.set(gdprApplies ? 1 : 0, forKey: "IABTCF_gdprApplies")
         defaults.set(publisherCC, forKey: "IABTCF_PublisherCC")
         defaults.set(purposeOneTreatment ? 1 : 0, forKey: "IABTCF_PurposeOneTreatment")
