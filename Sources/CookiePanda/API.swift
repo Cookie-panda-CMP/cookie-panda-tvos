@@ -14,15 +14,64 @@ public struct RemoteConfig: Sendable {
 public struct GvlVendor: Identifiable, Sendable {
     public let id: Int
     public let name: String
+    /// Purposes the vendor asks consent for.
     public let purposes: [Int]
     public let policyUrl: String?
+    /// Purposes the vendor relies on legitimate interest for.
+    public let legIntPurposes: [Int]
+    /// Device-storage disclosure (GVL v3 `usesCookies` / `cookieMaxAgeSeconds`).
+    public let usesCookies: Bool
+    public let cookieMaxAgeSeconds: Int?
+    /// `dataRetention.stdRetention` — standard retention period, in days.
+    public let stdRetention: Int?
+    /// Declared data-category ids (GVL `dataCategories`).
+    public let dataDeclaration: [Int]
 
-    public init(id: Int, name: String, purposes: [Int], policyUrl: String?) {
+    public init(
+        id: Int,
+        name: String,
+        purposes: [Int],
+        policyUrl: String?,
+        legIntPurposes: [Int] = [],
+        usesCookies: Bool = false,
+        cookieMaxAgeSeconds: Int? = nil,
+        stdRetention: Int? = nil,
+        dataDeclaration: [Int] = []
+    ) {
         self.id = id
         self.name = name
         self.purposes = purposes
         self.policyUrl = policyUrl
+        self.legIntPurposes = legIntPurposes
+        self.usesCookies = usesCookies
+        self.cookieMaxAgeSeconds = cookieMaxAgeSeconds
+        self.stdRetention = stdRetention
+        self.dataDeclaration = dataDeclaration
     }
+
+    /// One compact meta line for the layer-2 vendor row: legal bases, device
+    /// storage duration, retention period and data categories (TCF v2.2 policy
+    /// checks #17/#24/#27/#28). Fields the GVL omits are simply left out.
+    public var disclosure: String {
+        var bits = [String]()
+        if !purposes.isEmpty { bits.append("Consent purposes: \(Self.ids(purposes))") }
+        if !legIntPurposes.isEmpty {
+            bits.append("Legitimate-interest purposes: \(Self.ids(legIntPurposes))")
+        }
+        if usesCookies {
+            if let secs = cookieMaxAgeSeconds, secs > 0 {
+                let days = max(1, Int((Double(secs) / 86400).rounded()))
+                bits.append("Device storage: cookies, up to \(days) days")
+            } else {
+                bits.append("Device storage: cookies")
+            }
+        }
+        if let std = stdRetention, std > 0 { bits.append("Data retention: \(std) days") }
+        if !dataDeclaration.isEmpty { bits.append("Data categories: \(Self.ids(dataDeclaration))") }
+        return bits.joined(separator: " · ")
+    }
+
+    private static func ids(_ v: [Int]) -> String { v.map(String.init).joined(separator: ", ") }
 }
 
 public enum CookiePandaAPIError: Error {
@@ -81,7 +130,23 @@ public actor CookiePandaAPI {
                 guard let id = Int(key), let v = value as? [String: Any], v["deletedDate"] == nil else { continue }
                 let name = v["name"] as? String ?? "Vendor \(id)"
                 let purposes = (v["purposes"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue } ?? []
-                list.append(GvlVendor(id: id, name: name, purposes: purposes, policyUrl: v["policyUrl"] as? String))
+                // TCF v2.2 requires the vendor list to disclose legal bases,
+                // storage duration, retention and data categories — all present
+                // in the GVL v3 document we already fetch.
+                let legInt = (v["legIntPurposes"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue } ?? []
+                let dataDecl = (v["dataDeclaration"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue } ?? []
+                let retention = (v["dataRetention"] as? [String: Any])?["stdRetention"] as? NSNumber
+                list.append(GvlVendor(
+                    id: id,
+                    name: name,
+                    purposes: purposes,
+                    policyUrl: v["policyUrl"] as? String,
+                    legIntPurposes: legInt,
+                    usesCookies: (v["usesCookies"] as? NSNumber)?.boolValue ?? false,
+                    cookieMaxAgeSeconds: (v["cookieMaxAgeSeconds"] as? NSNumber)?.intValue,
+                    stdRetention: retention?.intValue,
+                    dataDeclaration: dataDecl
+                ))
             }
         }
         list.sort { $0.name.lowercased() < $1.name.lowercased() }
