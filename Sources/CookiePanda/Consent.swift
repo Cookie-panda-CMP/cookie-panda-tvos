@@ -54,6 +54,12 @@ public struct ConsentStrings {
     public let acString: String
 }
 
+/// Today at midnight UTC — TCF v2.2 requires imprecise Created/LastUpdated
+/// (a precise timestamp could fingerprint the user; IAB validator check #11).
+private func tcfDay() -> Date {
+    Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 86_400).rounded(.down) * 86_400)
+}
+
 /// Build the TC + AC strings for a selection.
 public func buildConsentStrings(
     selection: TcfSelection,
@@ -76,8 +82,10 @@ public func buildConsentStrings(
         specialFeatureOptIns: selection.specialFeatures,
         vendorConsents: selection.vendors,
         disclosedVendors: disclosedVendors ?? selection.vendors,
-        created: created,
-        lastUpdated: created
+        // TCF v2.2 policy: default Created/LastUpdated to the (imprecise)
+        // day so a fresh consent can't fingerprint the user.
+        created: created ?? tcfDay(),
+        lastUpdated: created ?? tcfDay()
     ))
     let ac = encodeAcString(selection.acProviders, disclosedAc ?? selection.acProviders)
     return ConsentStrings(tcString: tc, acString: ac)
