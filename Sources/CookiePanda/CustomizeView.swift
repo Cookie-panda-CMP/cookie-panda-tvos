@@ -6,6 +6,9 @@ import SwiftUI
 public struct CustomizeView: View {
     let config: BannerConfig
     let vendors: [GvlVendor]
+    /// Push straight to the vendor list on appear — how the layer-1
+    /// "See our N vendors" button lands here (TCF v2.2 policy check #6).
+    let openVendorList: Bool
     let onSave: (_ purposes: Set<Int>, _ specialFeatures: Set<Int>, _ vendors: Set<Int>) -> Void
     let onAcceptAll: () -> Void
     let onClose: () -> Void
@@ -16,16 +19,19 @@ public struct CustomizeView: View {
     @State private var purposeOn: Set<Int> = []
     @State private var sfOn: Set<Int> = []
     @State private var vendorOn: Set<Int> = []
+    @State private var vendorListActive = false
 
     public init(
         config: BannerConfig,
         vendors: [GvlVendor],
+        openVendorList: Bool = false,
         onSave: @escaping (Set<Int>, Set<Int>, Set<Int>) -> Void,
         onAcceptAll: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
         self.config = config
         self.vendors = vendors
+        self.openVendorList = openVendorList
         self.onSave = onSave
         self.onAcceptAll = onAcceptAll
         self.onClose = onClose
@@ -45,11 +51,23 @@ public struct CustomizeView: View {
                     ForEach(TCFCatalog.specialFeatures) { f in row(f, set: $sfOn) }
                 }
                 Section {
-                    NavigationLink {
-                        VendorListTV(vendors: vendors, selection: $vendorOn, tint: primary)
-                    } label: {
-                        HStack { Text("Vendors"); Spacer(); Text("\(vendorOn.count)/\(vendors.count)").foregroundColor(.secondary) }
-                    }
+                    NavigationLink(
+                        isActive: $vendorListActive,
+                        destination: {
+                            VendorListTV(vendors: vendors, selection: $vendorOn, tint: primary)
+                        },
+                        label: {
+                            HStack { Text("Vendors"); Spacer(); Text("\(vendorOn.count)/\(vendors.count)").foregroundColor(.secondary) }
+                        }
+                    )
+                }
+                Section {
+                    // TCF v2.2 policy checks #18/#22/#23/#26 — we make no
+                    // legitimate-interest claims, so we say so explicitly next
+                    // to the vendor list rather than leaving it unevidenced.
+                    Text(Self.legitimateInterestStatement)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 }
                 Section {
                     // TCF v2.2: disclose the CMP's own signal storage (#30).
@@ -62,9 +80,25 @@ public struct CustomizeView: View {
                 }
             }
             .navigationTitle("Privacy preferences")
+            .onAppear { if openVendorList { vendorListActive = true } }
         }
         .tint(primary)
     }
+
+    /// TCF v2.2 policy checks #18/#22/#23/#26 — legitimate interest.
+    ///
+    /// Cookie Panda makes no legitimate-interest claims: every TC string we
+    /// emit has empty LI bitfields. A vendor's own GVL entry may still declare
+    /// LI purposes (and we show them on the vendor row, per check #17), so the
+    /// wording says we do not *act* on them rather than that they don't exist.
+    public static let legitimateInterestStatement =
+        "No processing here relies on legitimate interest. Every purpose and "
+        + "vendor above is requested on the basis of your consent alone, so "
+        + "nothing happens unless you switch it on and there is no "
+        + "legitimate-interest processing for you to object to. Where a "
+        + "vendor's IAB entry lists legitimate-interest purposes we do not act "
+        + "on them: we ask for your consent instead and send no "
+        + "legitimate-interest signal."
 
     /// TCF v2.2 policy check #25 — how many disclosed vendors seek consent for a
     /// purpose and how many rely on legitimate interest. Empty until the GVL

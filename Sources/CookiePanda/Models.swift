@@ -41,12 +41,20 @@ public struct BannerConfig: Codable, Equatable, Sendable {
     public var rejectText: String
     public var settingsText: String
     public var saveText: String
+    /// Layer-1 tap-through to the vendor list (TCF v2.2 policy check #6).
+    public var vendorsText: String
+    /// Label of the floating resurface control (checks #31/#32).
+    public var privacyChoicesText: String
 
     public var layout: BannerLayout
     public var showReject: Bool
     public var showSettings: Bool
     public var showPoweredBy: Bool
     public var respectGpc: Bool
+    /// Show the floating "Privacy choices" control once a decision exists so
+    /// consent can be withdrawn as easily as it was given (checks #31/#32).
+    /// Hosts that surface their own settings entry can turn this off.
+    public var showResurfaceControl: Bool
 
     public var primaryColor: ColorRGB
     public var primaryTextColor: ColorRGB
@@ -57,16 +65,20 @@ public struct BannerConfig: Codable, Equatable, Sendable {
 
     public init(
         title: String = "We use cookies",
-        message: String = "We use cookies to make this app work and improve your experience.",
+        // TCF v2.2 layer-1 disclosure — see Translations.defaults["en"].
+        message: String = Translations.defaults["en"]!["message"]!,
         acceptText: String = "Accept all",
         rejectText: String = "Reject all",
         settingsText: String = "Customize",
         saveText: String = "Save preferences",
+        vendorsText: String = "See our [[{vendors} ]]vendors",
+        privacyChoicesText: String = "Privacy choices",
         layout: BannerLayout = .modal,    // TV default: modal so it's hard to miss
         showReject: Bool = true,
         showSettings: Bool = false,        // simpler on TV remote; toggle in v0.2
         showPoweredBy: Bool = true,
         respectGpc: Bool = true,
+        showResurfaceControl: Bool = true,
         primaryColor: ColorRGB = .init(r: 21, g: 23, b: 28),     // Cookie Panda monochrome (#15171C)
         primaryTextColor: ColorRGB = .init(r: 255, g: 255, b: 255),
         backgroundColor: ColorRGB = .init(r: 255, g: 255, b: 255),
@@ -80,11 +92,14 @@ public struct BannerConfig: Codable, Equatable, Sendable {
         self.rejectText = rejectText
         self.settingsText = settingsText
         self.saveText = saveText
+        self.vendorsText = vendorsText
+        self.privacyChoicesText = privacyChoicesText
         self.layout = layout
         self.showReject = showReject
         self.showSettings = showSettings
         self.showPoweredBy = showPoweredBy
         self.respectGpc = respectGpc
+        self.showResurfaceControl = showResurfaceControl
         self.primaryColor = primaryColor
         self.primaryTextColor = primaryTextColor
         self.backgroundColor = backgroundColor

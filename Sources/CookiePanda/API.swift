@@ -222,6 +222,8 @@ public actor CookiePandaAPI {
             rejectText: copy["reject_text"] as? String ?? "Reject all",
             settingsText: copy["settings_text"] as? String ?? "Customize",
             saveText: copy["save_text"] as? String ?? "Save preferences",
+            vendorsText: copy["vendors_text"] as? String ?? BannerConfig().vendorsText,
+            privacyChoicesText: copy["privacy_text"] as? String ?? BannerConfig().privacyChoicesText,
             layout: BannerLayout(rawValue: behavior["layout"] as? String ?? "modal") ?? .modal,
             showReject: behavior["show_reject"] as? Bool ?? true,
             showSettings: behavior["show_settings"] as? Bool ?? false,
@@ -229,6 +231,9 @@ public actor CookiePandaAPI {
             // false only for a paid, branding-removed tenant. Defaults true.
             showPoweredBy: bannerRaw["show_powered_by"] as? Bool ?? true,
             respectGpc: behavior["respect_gpc"] as? Bool ?? true,
+            // TCF v2.2 #31/#32 — the resurface control. On unless the tenant
+            // provides its own settings entry.
+            showResurfaceControl: behavior["show_resurface"] as? Bool ?? true,
             primaryColor:        .hex(colors["primary"] as? String,         fallback: mono),
             primaryTextColor:    .hex(colors["primary_text"] as? String,    fallback: .init(r: 255, g: 255, b: 255)),
             backgroundColor:     .hex(colors["background"] as? String,      fallback: .init(r: 255, g: 255, b: 255)),

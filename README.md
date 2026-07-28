@@ -48,7 +48,7 @@ The banner overlays on first launch; an already-decided viewer sees nothing.
 
 ## API
 
-`.cookiePanda(token:apiBaseUrl:locale:rememberDecision:onChange:)`
+`.cookiePanda(token:apiBaseUrl:locale:rememberDecision:resurfaceControl:onChange:)`
 
 | Param | Default | Notes |
 |-------|---------|-------|
@@ -56,7 +56,25 @@ The banner overlays on first launch; an already-decided viewer sees nothing.
 | `apiBaseUrl` | required | Edge base URL. |
 | `locale` | device | Force a short code, e.g. `"de"`. |
 | `rememberDecision` | `true` | Skip if consent is already stored. |
+| `resurfaceControl` | `true` | Show the focusable "Privacy choices" pill after a decision (TCF v2.2 #31/#32). |
 | `onChange` | — | `(ConsentCategories) -> Void`. |
+
+## Resurfacing the CMP (TCF v2.2 policy checks #31 / #32)
+
+Users must be able to withdraw consent as easily as they gave it. Once a
+decision exists the SDK floats a monochrome **"Privacy choices"** control that
+re-opens layer 1. Turn it off with `resurfaceControl: false` and drive it from
+your own settings screen instead:
+
+```swift
+Button("Privacy choices") { CookiePandaPreferences.open() }
+```
+
+`CookiePandaPreferences.open()` re-opens the consent UI on every mounted
+container. It does **not** wipe the stored decision — the previous choice stays
+in force until the user commits a new one. The banner's own layer-1
+"See our N vendors" link (policy check #6) opens layer 2 straight on the vendor
+list; the count comes from the live GVL, never a hardcoded figure.
 
 ## Status
 

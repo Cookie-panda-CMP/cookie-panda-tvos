@@ -3,7 +3,47 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.3.3"
+    public static let version = "0.3.4"
+}
+
+/// Public re-show entry point (TCF v2.2 policy checks #31/#32 — withdrawal must
+/// be as easy as consent). Call it from your channel's settings row:
+///
+///     Button("Privacy choices") { CookiePandaPreferences.open() }
+///
+/// Every `.cookiePanda(...)` container re-opens its consent UI. The SDK also
+/// renders a focusable "Privacy choices" pill for you — pass
+/// `resurfaceControl: false` if your app prefers only its own settings entry.
+public enum CookiePandaPreferences {
+    static let openNotification = Notification.Name("app.cookiepanda.openPreferences")
+
+    public static func open() {
+        NotificationCenter.default.post(name: openNotification, object: nil)
+    }
+}
+
+/// The floating resurface control for the 10-foot UI: a remote-focusable pill
+/// pinned bottom-leading. Focus fills it, matching the banner's button style.
+public struct ResurfaceControl: View {
+    let config: BannerConfig
+    let action: () -> Void
+
+    public init(config: BannerConfig, action: @escaping () -> Void) {
+        self.config = config
+        self.action = action
+    }
+
+    public var body: some View {
+        VStack {
+            Spacer()
+            HStack {
+                Button(config.privacyChoicesText, action: action)
+                    .buttonStyle(TVConsentButtonStyle(config: config))
+                Spacer()
+            }
+        }
+        .padding(60)
+    }
 }
 
 /// The view modifier app authors actually call. Wrap your root view:
@@ -21,6 +61,7 @@ public struct CookiePandaModifier: ViewModifier {
     let knownAge: Int?
     let knownChild: Bool
     let coppaMinAge: Int
+    let resurfaceControl: Bool
     let onChange: ((ConsentCategories) -> Void)?
 
     public init(
@@ -31,6 +72,7 @@ public struct CookiePandaModifier: ViewModifier {
         knownAge: Int? = nil,
         knownChild: Bool = false,
         coppaMinAge: Int = 13,
+        resurfaceControl: Bool = true,
         onChange: ((ConsentCategories) -> Void)? = nil
     ) {
         self.token = token
@@ -40,6 +82,7 @@ public struct CookiePandaModifier: ViewModifier {
         self.knownAge = knownAge
         self.knownChild = knownChild
         self.coppaMinAge = coppaMinAge
+        self.resurfaceControl = resurfaceControl
         self.onChange = onChange
     }
 
@@ -53,6 +96,7 @@ public struct CookiePandaModifier: ViewModifier {
             knownAge: knownAge,
             knownChild: knownChild,
             coppaMinAge: coppaMinAge,
+            resurfaceControl: resurfaceControl,
             onChange: onChange
         )
     }
@@ -63,6 +107,9 @@ public extension View {
     /// when the host already knows the age (e.g. a streaming profile), pass it
     /// and the SDK applies the outcome with no gate. Change `knownAge` on a
     /// profile switch to re-apply live (the `setAge` equivalent).
+    /// `resurfaceControl` shows the focusable "Privacy choices" pill once a
+    /// decision exists (TCF v2.2 #31/#32). Set it false if your app has its own
+    /// settings entry — call `CookiePandaPreferences.open()` from there instead.
     func cookiePanda(
         token: String,
         apiBaseUrl: URL,
@@ -71,12 +118,14 @@ public extension View {
         knownAge: Int? = nil,
         knownChild: Bool = false,
         coppaMinAge: Int = 13,
+        resurfaceControl: Bool = true,
         onChange: ((ConsentCategories) -> Void)? = nil
     ) -> some View {
         modifier(CookiePandaModifier(
             token: token, apiBaseUrl: apiBaseUrl,
             localeOverride: locale, rememberDecision: rememberDecision,
             knownAge: knownAge, knownChild: knownChild, coppaMinAge: coppaMinAge,
+            resurfaceControl: resurfaceControl,
             onChange: onChange
         ))
     }
@@ -93,6 +142,7 @@ struct CookiePandaContainer<Child: View>: View {
     let knownAge: Int?
     let knownChild: Bool
     let coppaMinAge: Int
+    let resurfaceControl: Bool
     let onChange: ((ConsentCategories) -> Void)?
 
     private var isKnownChild: Bool {
@@ -109,8 +159,20 @@ struct CookiePandaContainer<Child: View>: View {
     @State private var gvlVersion = 0
     @State private var lang = "EN"
     @State private var showCustomize = false
+    /// Layer-1 "See our N vendors" → open layer 2 straight on the vendor list.
+    @State private var openVendorList = false
+    /// A decision exists → the resurface control may be shown (#31/#32).
+    @State private var decided = false
+    @State private var configLoaded = false
 
     private var vendorIds: Set<Int> { Set(allVendors.map(\.id)) }
+    /// nil while the GVL hasn't landed, so the copy omits the count clause
+    /// instead of claiming "0 vendors".
+    private var vendorCount: Int? { allVendors.isEmpty ? nil : allVendors.count }
+
+    private var showResurface: Bool {
+        ready && !showBanner && decided && resurfaceControl && banner.showResurfaceControl
+    }
 
     var body: some View {
         ZStack {
@@ -118,15 +180,19 @@ struct CookiePandaContainer<Child: View>: View {
             if ready && showBanner {
                 CookiePandaBannerView(
                     config: banner,
+                    vendorCount: vendorCount,
                     onAcceptAll: { Task { await commit(.acceptAll(allVendors: vendorIds, allAcProviders: allAtp)) } },
                     onRejectAll: { Task { await commit(.rejectAll) } },
-                    onManage: { showCustomize = true }
+                    onManage: { openVendorList = false; showCustomize = true },
+                    // TCF v2.2 #6 — direct route to the vendor list.
+                    onShowVendors: allVendors.isEmpty ? nil : { openVendorList = true; showCustomize = true }
                 )
                 .transition(.opacity)
                 .fullScreenCover(isPresented: $showCustomize) {
                     CustomizeView(
                         config: banner,
                         vendors: allVendors,
+                        openVendorList: openVendorList,
                         onSave: { purposes, sf, vendors in
                             showCustomize = false
                             let hasAd = !purposes.isDisjoint(with: [2, 3, 4, 5, 6, 11])
@@ -142,8 +208,17 @@ struct CookiePandaContainer<Child: View>: View {
                     )
                 }
             }
+            // Withdrawal must be as easy as consent (TCF v2.2 #31/#32).
+            if showResurface {
+                ResurfaceControl(config: banner) { Task { await reopen() } }
+                    .transition(.opacity)
+            }
         }
         .task { await bootstrap() }
+        // Host-app settings entry: CookiePandaPreferences.open().
+        .onReceive(NotificationCenter.default.publisher(for: CookiePandaPreferences.openNotification)) { _ in
+            Task { await reopen() }
+        }
         // Profile switch → re-apply the age outcome live (the `setAge` equivalent).
         .onChange(of: knownAge) { _ in Task { await bootstrap() } }
         .onChange(of: knownChild) { _ in Task { await bootstrap() } }
@@ -154,10 +229,29 @@ struct CookiePandaContainer<Child: View>: View {
         // A known child is always re-evaluated — a kid profile must lock down
         // even after a prior decision; adults with a stored decision skip.
         if !child, rememberDecision, CookiePandaStorage.loadConsent() != nil {
+            decided = true
+            // Still load config when the resurface pill is on: it needs the
+            // tenant copy/colours and a press must land on real vendors.
+            if resurfaceControl { await loadConfig() }
             ready = true; showBanner = false
             return
         }
 
+        await loadConfig()
+
+        if child {
+            // Auto-pass: child → lock everything to necessary-only, no banner.
+            await commit(.rejectAll)
+            ready = true; showBanner = false
+            return
+        }
+
+        ready = true
+        showBanner = true
+    }
+
+    /// Fetch remote config + the disclosed GVL/ATP sets and localise the copy.
+    private func loadConfig() async {
         let api = CookiePandaAPI(baseUrl: apiBaseUrl)
         var fetched: RemoteConfig?
         do { fetched = try await api.fetchConfig(token: token) } catch { /* defaults */ }
@@ -182,16 +276,17 @@ struct CookiePandaContainer<Child: View>: View {
             }
             if let atp = try? await api.fetchATP() { allAtp = atp }
         }
+        configLoaded = true
+    }
 
-        if child {
-            // Auto-pass: child → lock everything to necessary-only, no banner.
-            await commit(.rejectAll)
-            ready = true; showBanner = false
-            return
-        }
-
+    /// Re-open the consent UI — the resurface pill and the public
+    /// `CookiePandaPreferences.open()` both land here (TCF v2.2 #31/#32).
+    private func reopen() async {
+        if !configLoaded { await loadConfig() }
+        openVendorList = false
+        showCustomize = false
         ready = true
-        showBanner = true
+        withAnimation { showBanner = true }
     }
 
     private func apply(_ b: inout BannerConfig, key: String, value: String) {
@@ -202,6 +297,8 @@ struct CookiePandaContainer<Child: View>: View {
         case "reject_text":   b.rejectText = value
         case "settings_text": b.settingsText = value
         case "save_text":     b.saveText = value
+        case "vendors_text":  b.vendorsText = value
+        case "privacy_text":  b.privacyChoicesText = value
         default: break
         }
     }
@@ -268,6 +365,7 @@ struct CookiePandaContainer<Child: View>: View {
             // offline → stored locally, retried next launch
         }
         onChange?(categories)
+        decided = true
         withAnimation { showBanner = false }
     }
 }

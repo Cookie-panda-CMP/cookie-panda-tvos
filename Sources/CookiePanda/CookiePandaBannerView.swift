@@ -6,21 +6,34 @@ import SwiftUI
 /// "fill"); unfocused buttons are outlined.
 public struct CookiePandaBannerView: View {
     let config: BannerConfig
+    /// Disclosed GVL vendor count, interpolated into the layer-1 disclosure and
+    /// the vendor link. `nil` while the GVL loads — the count clause is dropped
+    /// rather than rendered as "0".
+    let vendorCount: Int?
     let onAcceptAll: () -> Void
     let onRejectAll: () -> Void
     let onManage: () -> Void
+    /// Direct, remote-focusable tap-through to the vendor list (TCF v2.2 #6).
+    let onShowVendors: (() -> Void)?
 
     public init(
         config: BannerConfig,
+        vendorCount: Int? = nil,
         onAcceptAll: @escaping () -> Void,
         onRejectAll: @escaping () -> Void,
-        onManage: @escaping () -> Void = {}
+        onManage: @escaping () -> Void = {},
+        onShowVendors: (() -> Void)? = nil
     ) {
         self.config = config
+        self.vendorCount = vendorCount
         self.onAcceptAll = onAcceptAll
         self.onRejectAll = onRejectAll
         self.onManage = onManage
+        self.onShowVendors = onShowVendors
     }
+
+    private var message: String { Translations.render(config.message, vendorCount: vendorCount) }
+    private var vendorsLabel: String { Translations.render(config.vendorsText, vendorCount: vendorCount) }
 
     public var body: some View {
         ZStack {
@@ -45,12 +58,14 @@ public struct CookiePandaBannerView: View {
                     Text(config.title)
                         .font(.system(size: 48, weight: .bold))
                         .foregroundStyle(light)
-                    Text(config.message)
-                        .font(.system(size: 26))
+                    // The full TCF v2.2 layer-1 disclosure. Sized for the
+                    // 10-foot UI, so it gets more width than the title block.
+                    Text(message)
+                        .font(.system(size: 24))
                         .foregroundStyle(light.opacity(0.7))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: 900, alignment: .leading)
+                .frame(maxWidth: 1300, alignment: .leading)
 
                 HStack(spacing: 24) {
                     Button(config.acceptText, action: onAcceptAll)
@@ -61,6 +76,12 @@ public struct CookiePandaBannerView: View {
                     }
                     Button("Manage options", action: onManage)
                         .buttonStyle(TVConsentButtonStyle(config: config))
+                    // TCF v2.2 policy check #6 — a direct route from layer 1 to
+                    // the vendor list. A real Button, so it takes remote focus.
+                    if let onShowVendors {
+                        Button(vendorsLabel, action: onShowVendors)
+                            .buttonStyle(TVConsentButtonStyle(config: config))
+                    }
                 }
                 .padding(.top, 36)
 
