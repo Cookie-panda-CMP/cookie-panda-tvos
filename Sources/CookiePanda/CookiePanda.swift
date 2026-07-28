@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.3.4"
+    public static let version = "0.4.0"
 }
 
 /// Public re-show entry point (TCF v2.2 policy checks #31/#32 — withdrawal must
@@ -170,6 +170,24 @@ struct CookiePandaContainer<Child: View>: View {
     /// instead of claiming "0 vendors".
     private var vendorCount: Int? { allVendors.isEmpty ? nil : allVendors.count }
 
+    // consent-li mode (compliance.tcf_mode == "consent-li"): surface the LI
+    // object controls and, on accept-all, leave every eligible LI established.
+    private var liMode: Bool { remote?.liMode == true }
+    private var liPurposes: Set<Int> {
+        guard liMode else { return [] }
+        return Set(TCFCatalog.liEligiblePurposes.filter { id in
+            allVendors.contains { $0.legIntPurposes.contains(id) }
+        })
+    }
+    private var liVendors: Set<Int> {
+        guard liMode else { return [] }
+        return Set(allVendors.filter { !$0.legIntPurposes.filter(TCFCatalog.liEligiblePurposes.contains).isEmpty }.map(\.id))
+    }
+    private func acceptAllSelection() -> TcfSelection {
+        .acceptAll(allVendors: vendorIds, allAcProviders: allAtp,
+                   liPurposes: liPurposes, liVendors: liVendors)
+    }
+
     private var showResurface: Bool {
         ready && !showBanner && decided && resurfaceControl && banner.showResurfaceControl
     }
@@ -181,7 +199,7 @@ struct CookiePandaContainer<Child: View>: View {
                 CookiePandaBannerView(
                     config: banner,
                     vendorCount: vendorCount,
-                    onAcceptAll: { Task { await commit(.acceptAll(allVendors: vendorIds, allAcProviders: allAtp)) } },
+                    onAcceptAll: { Task { await commit(acceptAllSelection()) } },
                     onRejectAll: { Task { await commit(.rejectAll) } },
                     onManage: { openVendorList = false; showCustomize = true },
                     // TCF v2.2 #6 — direct route to the vendor list.
@@ -192,17 +210,19 @@ struct CookiePandaContainer<Child: View>: View {
                     CustomizeView(
                         config: banner,
                         vendors: allVendors,
+                        withLI: liMode,
                         openVendorList: openVendorList,
-                        onSave: { purposes, sf, vendors in
+                        onSave: { purposes, sf, vendors, purposeLI, vendorLI in
                             showCustomize = false
                             let hasAd = !purposes.isDisjoint(with: [2, 3, 4, 5, 6, 11])
                             Task { await commit(TcfSelection(
                                 purposes: purposes, specialFeatures: sf, vendors: vendors,
-                                acProviders: hasAd ? allAtp : [])) }
+                                acProviders: hasAd ? allAtp : [],
+                                purposeLI: purposeLI, vendorLI: vendorLI)) }
                         },
                         onAcceptAll: {
                             showCustomize = false
-                            Task { await commit(.acceptAll(allVendors: vendorIds, allAcProviders: allAtp)) }
+                            Task { await commit(acceptAllSelection()) }
                         },
                         onClose: { showCustomize = false }
                     )

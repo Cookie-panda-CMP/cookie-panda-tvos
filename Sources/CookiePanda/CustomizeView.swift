@@ -1,36 +1,44 @@
 import SwiftUI
 
 /// TCF v2.2 "layer 2" for tvOS — a focusable, remote-navigable preferences
-/// screen: the 11 IAB purposes (name + detail inline), special features
-/// (opt-in), and the vendor list. Reached from the banner's "Manage options".
+/// screen: the 11 IAB purposes (name + detail + illustrations inline), special
+/// features (opt-in), and the vendor list. In consent-li mode every LI-eligible
+/// purpose and LI-declaring vendor also gets an OBJECT toggle (opt-out).
 public struct CustomizeView: View {
     let config: BannerConfig
     let vendors: [GvlVendor]
+    /// consent-li mode: render the legitimate-interest OBJECT controls.
+    let withLI: Bool
     /// Push straight to the vendor list on appear — how the layer-1
     /// "See our N vendors" button lands here (TCF v2.2 policy check #6).
     let openVendorList: Bool
-    let onSave: (_ purposes: Set<Int>, _ specialFeatures: Set<Int>, _ vendors: Set<Int>) -> Void
+    let onSave: (_ purposes: Set<Int>, _ specialFeatures: Set<Int>, _ vendors: Set<Int>,
+                 _ purposeLI: Set<Int>, _ vendorLI: Set<Int>) -> Void
     let onAcceptAll: () -> Void
     let onClose: () -> Void
 
-    // TCF v2.2 policy (validator check #21): nothing is pre-ticked. Consent must
-    // be an affirmative act, so every purpose / special feature / vendor starts
-    // OFF and only "Accept all" turns them all on.
+    // TCF v2.2 policy (validator check #21): nothing is pre-ticked for consent.
+    // Legitimate interest is the inverse (opt-out): established until objected.
     @State private var purposeOn: Set<Int> = []
     @State private var sfOn: Set<Int> = []
     @State private var vendorOn: Set<Int> = []
+    @State private var purposeLIOn: Set<Int> = []
+    @State private var vendorLIOn: Set<Int> = []
     @State private var vendorListActive = false
+    @State private var liPrimed = false
 
     public init(
         config: BannerConfig,
         vendors: [GvlVendor],
+        withLI: Bool = false,
         openVendorList: Bool = false,
-        onSave: @escaping (Set<Int>, Set<Int>, Set<Int>) -> Void,
+        onSave: @escaping (Set<Int>, Set<Int>, Set<Int>, Set<Int>, Set<Int>) -> Void,
         onAcceptAll: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
         self.config = config
         self.vendors = vendors
+        self.withLI = withLI
         self.openVendorList = openVendorList
         self.onSave = onSave
         self.onAcceptAll = onAcceptAll
@@ -39,70 +47,90 @@ public struct CustomizeView: View {
 
     private var primary: Color { config.primaryColor.swiftUIColor }
 
+    private var liPurposes: Set<Int> {
+        guard withLI else { return [] }
+        return Set(TCFCatalog.liEligiblePurposes.filter { id in
+            vendors.contains { $0.legIntPurposes.contains(id) }
+        })
+    }
+    private var liVendors: Set<Int> {
+        guard withLI else { return [] }
+        return Set(vendors.filter { !$0.legIntPurposes.filter(TCFCatalog.liEligiblePurposes.contains).isEmpty }.map(\.id))
+    }
+
     public var body: some View {
         NavigationView {
             List {
+                if withLI {
+                    Section {
+                        Text(Self.legitimateInterestNote).font(.caption).foregroundColor(.secondary)
+                        Button("Object to all legitimate interest") { purposeLIOn = []; vendorLIOn = [] }
+                        Button("Allow all legitimate interest") { purposeLIOn = liPurposes; vendorLIOn = liVendors }
+                    }
+                }
                 Section(header: Text("Purposes")) {
                     ForEach(TCFCatalog.purposes) { p in
-                        row(p, set: $purposeOn, counts: vendorCounts(for: p.id))
+                        row(p, set: $purposeOn, counts: vendorCounts(for: p.id), liEligible: liPurposes.contains(p.id))
                     }
                 }
                 Section(header: Text("Special features (off by default)")) {
-                    ForEach(TCFCatalog.specialFeatures) { f in row(f, set: $sfOn) }
+                    ForEach(TCFCatalog.specialFeatures) { f in row(f, set: $sfOn, liEligible: false) }
                 }
                 Section {
                     NavigationLink(
                         isActive: $vendorListActive,
                         destination: {
-                            VendorListTV(vendors: vendors, selection: $vendorOn, tint: primary)
+                            VendorListTV(vendors: vendors, selection: $vendorOn,
+                                         withLI: withLI, liSelection: $vendorLIOn,
+                                         liVendorIds: liVendors, tint: primary)
                         },
                         label: {
                             HStack { Text("Vendors"); Spacer(); Text("\(vendorOn.count)/\(vendors.count)").foregroundColor(.secondary) }
                         }
                     )
                 }
-                Section {
-                    // TCF v2.2 policy checks #18/#22/#23/#26 — we make no
-                    // legitimate-interest claims, so we say so explicitly next
-                    // to the vendor list rather than leaving it unevidenced.
-                    Text(Self.legitimateInterestStatement)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                if !withLI {
+                    Section {
+                        // Consent-only: no LI claimed, stated explicitly (#18/#22/#23/#26).
+                        Text(Self.consentOnlyStatement).font(.caption).foregroundColor(.secondary)
+                    }
                 }
                 Section {
-                    // TCF v2.2: disclose the CMP's own signal storage (#30).
-                    Text(Self.storageDisclosure)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    Button("Save choices") { onSave(purposeOn, sfOn, vendorOn) }
+                    // TCF v2.2: disclose the CMP's own signal storage, named (#30).
+                    Text(Self.storageDisclosure).font(.caption).foregroundColor(.secondary)
+                    Button("Save choices") { onSave(purposeOn, sfOn, vendorOn, purposeLIOn, vendorLIOn) }
                     Button("Accept all", action: onAcceptAll)
                     Button("Close", action: onClose)
                 }
             }
             .navigationTitle("Privacy preferences")
-            .onAppear { if openVendorList { vendorListActive = true } }
+            .onAppear {
+                if openVendorList { vendorListActive = true }
+                if withLI && !liPrimed {  // LI opt-out: seed everything established
+                    purposeLIOn = liPurposes
+                    vendorLIOn = liVendors
+                    liPrimed = true
+                }
+            }
         }
         .tint(primary)
     }
 
-    /// TCF v2.2 policy checks #18/#22/#23/#26 — legitimate interest.
-    ///
-    /// Cookie Panda makes no legitimate-interest claims: every TC string we
-    /// emit has empty LI bitfields. A vendor's own GVL entry may still declare
-    /// LI purposes (and we show them on the vendor row, per check #17), so the
-    /// wording says we do not *act* on them rather than that they don't exist.
-    public static let legitimateInterestStatement =
+    /// consent-li transparency note (validator checks #18/#22/#23/#26).
+    static let legitimateInterestNote =
+        "Some vendors process a limited set of your data under legitimate "
+        + "interest instead of asking for consent — permitted only for "
+        + "measurement, audience insight and service-improvement purposes. It is "
+        + "active by default; use the legitimate-interest toggles to object."
+
+    /// Shown only in consent-only mode (no LI claimed at all).
+    public static let consentOnlyStatement =
         "No processing here relies on legitimate interest. Every purpose and "
         + "vendor above is requested on the basis of your consent alone, so "
         + "nothing happens unless you switch it on and there is no "
-        + "legitimate-interest processing for you to object to. Where a "
-        + "vendor's IAB entry lists legitimate-interest purposes we do not act "
-        + "on them: we ask for your consent instead and send no "
-        + "legitimate-interest signal."
+        + "legitimate-interest processing for you to object to."
 
-    /// TCF v2.2 policy check #25 — how many disclosed vendors seek consent for a
-    /// purpose and how many rely on legitimate interest. Empty until the GVL
-    /// lands (never render a bare "0 vendors" while it is still loading).
+    /// TCF v2.2 policy check #25 — legal-basis counts per purpose.
     private func vendorCounts(for purposeId: Int) -> String {
         guard !vendors.isEmpty else { return "" }
         let consent = vendors.filter { $0.purposes.contains(purposeId) }.count
@@ -112,18 +140,23 @@ public struct CustomizeView: View {
         return out
     }
 
-    /// TCF v2.2 policy check #30 — the CMP must disclose its own storage.
+    /// TCF v2.2 policy check #30 — the CMP must disclose its own storage, named.
     static let storageDisclosure =
-        "Cookie Panda stores your consent choices in this device's storage for up to "
-        + "12 months (not refreshed without a new choice), so your decision is "
-        + "remembered in this app."
+        "Cookie Panda stores your consent in this app's storage under the "
+        + "standard IAB TCF keys (IABTCF_TCString, IABTCF_gdprApplies and the "
+        + "other IABTCF_* entries) for up to 12 months, so your decision is "
+        + "remembered on this device."
 
     @ViewBuilder
-    private func row(_ p: ConsentPurpose, set: Binding<Set<Int>>, counts: String = "") -> some View {
+    private func row(_ p: ConsentPurpose, set: Binding<Set<Int>>, counts: String = "", liEligible: Bool) -> some View {
         Toggle(isOn: member(set, p.id)) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(p.name)
                 Text(p.detail).font(.caption).foregroundColor(.secondary)
+                // TCF v2.2 policy check #15 — standard illustrations.
+                ForEach(Array(p.illustrations.enumerated()), id: \.offset) { _, ex in
+                    Text("• " + ex).font(.caption2).foregroundColor(.secondary)
+                }
                 // Per-purpose legal-basis counts (TCF v2.2 check #25).
                 if !counts.isEmpty {
                     Text(counts).font(.caption2).foregroundColor(.secondary)
@@ -131,6 +164,13 @@ public struct CustomizeView: View {
             }
         }
         .tint(primary)
+        if liEligible {
+            // The legitimate-interest OBJECT control (opt-out, on until objected).
+            Toggle(isOn: member($purposeLIOn, p.id)) {
+                Text("↳ Legitimate interest — on unless you object").font(.caption).foregroundColor(.secondary)
+            }
+            .tint(primary)
+        }
     }
 
     private func member(_ set: Binding<Set<Int>>, _ id: Int) -> Binding<Bool> {
@@ -144,6 +184,9 @@ public struct CustomizeView: View {
 struct VendorListTV: View {
     let vendors: [GvlVendor]
     @Binding var selection: Set<Int>
+    let withLI: Bool
+    @Binding var liSelection: Set<Int>
+    let liVendorIds: Set<Int>
     let tint: Color
 
     var body: some View {
@@ -151,18 +194,17 @@ struct VendorListTV: View {
             Section {
                 Button("Allow all") { selection = Set(vendors.map(\.id)) }
                 Button("Allow none") { selection = [] }
+                if withLI {
+                    Button("Object to all legitimate interest") { liSelection = [] }
+                    Button("Allow all legitimate interest") { liSelection = liVendorIds }
+                }
             }
             Section(header: Text("\(vendors.count) IAB-registered vendors")) {
                 ForEach(vendors) { v in
-                    Toggle(isOn: Binding(
-                        get: { selection.contains(v.id) },
-                        set: { on in if on { selection.insert(v.id) } else { selection.remove(v.id) } }
-                    )) {
+                    Toggle(isOn: member($selection, v.id)) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(v.name)
-                            // TCF v2.2 vendor disclosures (#17/#24/#27/#28):
-                            // legal bases, device storage duration, retention,
-                            // data categories — straight off the GVL entry.
+                            // TCF v2.2 vendor disclosures (#17/#24/#27/#28).
                             let meta = v.disclosure
                             if !meta.isEmpty {
                                 Text(meta).font(.caption2).foregroundColor(.secondary)
@@ -170,9 +212,22 @@ struct VendorListTV: View {
                         }
                     }
                     .tint(tint)
+                    if withLI && liVendorIds.contains(v.id) {
+                        Toggle(isOn: member($liSelection, v.id)) {
+                            Text("↳ Legitimate interest — on unless you object").font(.caption).foregroundColor(.secondary)
+                        }
+                        .tint(tint)
+                    }
                 }
             }
         }
         .navigationTitle("Vendors")
+    }
+
+    private func member(_ set: Binding<Set<Int>>, _ id: Int) -> Binding<Bool> {
+        Binding(
+            get: { set.wrappedValue.contains(id) },
+            set: { on in if on { set.wrappedValue.insert(id) } else { set.wrappedValue.remove(id) } }
+        )
     }
 }

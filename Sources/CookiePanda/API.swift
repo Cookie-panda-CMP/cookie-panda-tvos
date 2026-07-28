@@ -9,6 +9,11 @@ public struct RemoteConfig: Sendable {
     public let country: String?
     public let tcfApplies: Bool
     public let gvlUrl: String?
+    /// TCF processing model. `true` (compliance.tcf_mode == "consent-li") surfaces
+    /// per-purpose + per-vendor legitimate-interest OBJECT controls and emits the
+    /// PurposesLITransparency + VendorLegitimateInterest signals. Default false =
+    /// consent-only (every LI bitfield empty).
+    public let liMode: Bool
 }
 
 public struct GvlVendor: Identifiable, Sendable {
@@ -263,7 +268,8 @@ public actor CookiePandaAPI {
             vendorListVersion: (raw["vendor_list_version"] as? NSNumber)?.intValue ?? 0,
             country: country,
             tcfApplies: tcfApplies,
-            gvlUrl: compliance["gvl_url"] as? String
+            gvlUrl: compliance["gvl_url"] as? String,
+            liMode: (compliance["tcf_mode"] as? String) == "consent-li"
         )
     }
 }
