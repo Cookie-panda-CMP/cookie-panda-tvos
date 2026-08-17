@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.4.0"
+    public static let version = "0.4.1"
 }
 
 /// Public re-show entry point (TCF v2.2 policy checks #31/#32 — withdrawal must
@@ -157,6 +157,8 @@ struct CookiePandaContainer<Child: View>: View {
     @State private var allVendors: [GvlVendor] = []
     @State private var allAtp: Set<Int> = []
     @State private var gvlVersion = 0
+    /// GVL id→name maps so vendor disclosures read as words (#15/#19/#28).
+    @State private var gvlNames = GvlNames()
     @State private var lang = "EN"
     @State private var showCustomize = false
     /// Layer-1 "See our N vendors" → open layer 2 straight on the vendor list.
@@ -210,6 +212,7 @@ struct CookiePandaContainer<Child: View>: View {
                     CustomizeView(
                         config: banner,
                         vendors: allVendors,
+                        names: gvlNames,
                         withLI: liMode,
                         openVendorList: openVendorList,
                         onSave: { purposes, sf, vendors, purposeLI, vendorLI in
@@ -293,6 +296,7 @@ struct CookiePandaContainer<Child: View>: View {
             if let gvl = try? await api.fetchGVL(gvlUrl: fetched?.gvlUrl) {
                 allVendors = gvl.vendors
                 gvlVersion = gvl.version
+                gvlNames = gvl.names
             }
             if let atp = try? await api.fetchATP() { allAtp = atp }
         }

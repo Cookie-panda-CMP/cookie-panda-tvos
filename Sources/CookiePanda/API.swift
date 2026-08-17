@@ -16,19 +16,46 @@ public struct RemoteConfig: Sendable {
     public let liMode: Bool
 }
 
+/// GVL id → human-readable name maps, so the vendor disclosure reads as words
+/// rather than numbers (IAB policy checks #15/#19/#28).
+public struct GvlNames: Sendable {
+    public var purposes: [Int: String] = [:]
+    public var specialPurposes: [Int: String] = [:]
+    public var features: [Int: String] = [:]
+    public var specialFeatures: [Int: String] = [:]
+    public var dataCategories: [Int: String] = [:]
+    public init() {}
+}
+
 public struct GvlVendor: Identifiable, Sendable {
     public let id: Int
     public let name: String
     /// Purposes the vendor asks consent for.
     public let purposes: [Int]
+    /// Deprecated pre-v2.2 single privacy URL; modern GVL uses `urls` below.
     public let policyUrl: String?
+    /// v2.2+ per-language vendor URLs: `privacy` (policy check #19) and
+    /// `legIntClaim`, the legitimate-interest explanation (#26).
+    public let urls: [(langId: String, privacy: String?, legIntClaim: String?)]
     /// Purposes the vendor relies on legitimate interest for.
     public let legIntPurposes: [Int]
+    public let specialPurposes: [Int]
+    public let features: [Int]
+    public let specialFeatures: [Int]
     /// Device-storage disclosure (GVL v3 `usesCookies` / `cookieMaxAgeSeconds`).
     public let usesCookies: Bool
     public let cookieMaxAgeSeconds: Int?
+    /// Whether the vendor refreshes the storage duration (#24).
+    public let cookieRefresh: Bool
+    /// Vendor also stores/accesses by means other than cookies (#24).
+    public let usesNonCookieAccess: Bool
+    /// The vendor's additional purpose-specific storage disclosure (#24).
+    public let deviceStorageDisclosureUrl: String?
     /// `dataRetention.stdRetention` — standard retention period, in days.
     public let stdRetention: Int?
+    /// `dataRetention.purposes` — per-purpose retention. Required because some
+    /// vendors declare `stdRetention: 0` and ONLY these (#19/#27).
+    public let purposeRetention: [Int: Int]
     /// Declared data-category ids (GVL `dataCategories`).
     public let dataDeclaration: [Int]
 
@@ -37,47 +64,110 @@ public struct GvlVendor: Identifiable, Sendable {
         name: String,
         purposes: [Int],
         policyUrl: String?,
+        urls: [(langId: String, privacy: String?, legIntClaim: String?)] = [],
         legIntPurposes: [Int] = [],
+        specialPurposes: [Int] = [],
+        features: [Int] = [],
+        specialFeatures: [Int] = [],
         usesCookies: Bool = false,
         cookieMaxAgeSeconds: Int? = nil,
+        cookieRefresh: Bool = false,
+        usesNonCookieAccess: Bool = false,
+        deviceStorageDisclosureUrl: String? = nil,
         stdRetention: Int? = nil,
+        purposeRetention: [Int: Int] = [:],
         dataDeclaration: [Int] = []
     ) {
         self.id = id
         self.name = name
         self.purposes = purposes
         self.policyUrl = policyUrl
+        self.urls = urls
         self.legIntPurposes = legIntPurposes
+        self.specialPurposes = specialPurposes
+        self.features = features
+        self.specialFeatures = specialFeatures
         self.usesCookies = usesCookies
         self.cookieMaxAgeSeconds = cookieMaxAgeSeconds
+        self.cookieRefresh = cookieRefresh
+        self.usesNonCookieAccess = usesNonCookieAccess
+        self.deviceStorageDisclosureUrl = deviceStorageDisclosureUrl
         self.stdRetention = stdRetention
+        self.purposeRetention = purposeRetention
         self.dataDeclaration = dataDeclaration
     }
 
-    /// One compact meta line for the layer-2 vendor row: legal bases, device
-    /// storage duration, retention period and data categories (TCF v2.2 policy
-    /// checks #17/#24/#27/#28). Fields the GVL omits are simply left out.
-    public var disclosure: String {
-        var bits = [String]()
-        if !purposes.isEmpty { bits.append("Consent purposes: \(Self.ids(purposes))") }
-        if !legIntPurposes.isEmpty {
-            bits.append("Legitimate-interest purposes: \(Self.ids(legIntPurposes))")
+    /// Pick a vendor URL for the given language (locale → en → first).
+    public func url(_ keyPath: KeyPath<(langId: String, privacy: String?, legIntClaim: String?), String?>,
+                    locale: String = "en") -> String? {
+        let pick = urls.first { $0.langId == locale } ?? urls.first { $0.langId == "en" } ?? urls.first
+        return pick?[keyPath: keyPath]
+    }
+
+    public func privacyUrl(locale: String = "en") -> String? { url(\.privacy, locale: locale) ?? policyUrl }
+    /// Only meaningful for vendors that actually rely on legitimate interest.
+    public func legIntUrl(locale: String = "en") -> String? {
+        guard legIntPurposes.contains(where: { liEligiblePurposes.contains($0) }) else { return nil }
+        return url(\.legIntClaim, locale: locale)
+    }
+
+    /// The layer-2 vendor disclosure — named (never numeric), covering legal
+    /// bases, special purposes/features, device storage incl. refresh and
+    /// non-cookie access, retention (standard AND per-purpose), data categories,
+    /// and the vendor's privacy / legitimate-interest / storage-disclosure links
+    /// (TCF v2.2 policy checks #15/#17/#19/#24/#26/#27/#28). Fields the GVL omits
+    /// are simply left out.
+    public func disclosure(names: GvlNames = GvlNames(), locale: String = "en") -> String {
+        func nm(_ ids: [Int], _ map: [Int: String], _ prefix: String) -> String {
+            ids.map { map[$0] ?? "\(prefix)\($0)" }.joined(separator: ", ")
         }
+        var bits = [String]()
+        if !purposes.isEmpty { bits.append("Consent purposes: \(nm(purposes, names.purposes, "Purpose "))") }
+        if !legIntPurposes.isEmpty {
+            bits.append("Legitimate-interest purposes: \(nm(legIntPurposes, names.purposes, "Purpose "))")
+        }
+        if !specialPurposes.isEmpty {
+            bits.append("Special purposes: \(nm(specialPurposes, names.specialPurposes, "Special purpose "))")
+        }
+        if !features.isEmpty { bits.append("Features: \(nm(features, names.features, "Feature "))") }
+        if !specialFeatures.isEmpty {
+            bits.append("Special features: \(nm(specialFeatures, names.specialFeatures, "Special feature "))")
+        }
+
+        var storage = [String]()
         if usesCookies {
             if let secs = cookieMaxAgeSeconds, secs > 0 {
                 let days = max(1, Int((Double(secs) / 86400).rounded()))
-                bits.append("Device storage: cookies, up to \(days) days")
+                storage.append("cookies, up to \(days) days" + (cookieRefresh ? ", which may be refreshed" : ""))
             } else {
-                bits.append("Device storage: cookies")
+                storage.append("cookies")
             }
         }
+        if usesNonCookieAccess { storage.append("other device storage or access methods") }
+        if !storage.isEmpty { bits.append("Device storage: \(storage.joined(separator: "; "))") }
+
         if let std = stdRetention, std > 0 { bits.append("Data retention: \(std) days") }
-        if !dataDeclaration.isEmpty { bits.append("Data categories: \(Self.ids(dataDeclaration))") }
+        if !purposeRetention.isEmpty {
+            let parts = purposeRetention.sorted { $0.key < $1.key }
+                .map { "\(names.purposes[$0.key] ?? "Purpose \($0.key)"): \($0.value) days" }
+            bits.append("Retention by purpose: \(parts.joined(separator: ", "))")
+        }
+        if !dataDeclaration.isEmpty {
+            bits.append("Data categories: \(nm(dataDeclaration, names.dataCategories, "Category "))")
+        }
+
+        if let p = privacyUrl(locale: locale), !p.isEmpty { bits.append("Privacy policy: \(p)") }
+        if let li = legIntUrl(locale: locale), !li.isEmpty { bits.append("Legitimate-interest disclosure: \(li)") }
+        if let ds = deviceStorageDisclosureUrl, !ds.isEmpty { bits.append("Storage disclosure: \(ds)") }
         return bits.joined(separator: " · ")
     }
 
-    private static func ids(_ v: [Int]) -> String { v.map(String.init).joined(separator: ", ") }
+    /// Back-compat: the un-named disclosure. Prefer `disclosure(names:locale:)`.
+    public var disclosure: String { disclosure() }
 }
+
+/// LI-eligible purposes under TCF v2.2 — 1/3/4/5/6 can never carry LI.
+public let liEligiblePurposes: Set<Int> = [2, 7, 8, 9, 10, 11]
 
 public enum CookiePandaAPIError: Error {
     case badResponse(Int)
@@ -120,8 +210,7 @@ public actor CookiePandaAPI {
         }
     }
 
-    /// Global Vendor List → (version, live vendor ids).
-    public func fetchGVL(gvlUrl: String?) async throws -> (version: Int, vendors: [GvlVendor]) {
+    public func fetchGVL(gvlUrl: String?) async throws -> (version: Int, vendors: [GvlVendor], names: GvlNames) {
         let url = URL(string: (gvlUrl?.isEmpty == false ? gvlUrl! : defaultGvlUrl)) ?? URL(string: defaultGvlUrl)!
         let (data, response) = try await session.data(from: url)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
@@ -129,6 +218,22 @@ public actor CookiePandaAPI {
             throw CookiePandaAPIError.decoding
         }
         let version = (raw["vendorListVersion"] as? NSNumber)?.intValue ?? 0
+        // id → name maps so the vendor disclosure reads as words (#15/#19/#28).
+        // GVL keys are STRINGS; parse them, never cast.
+        func nameMap(_ key: String) -> [Int: String] {
+            guard let section = raw[key] as? [String: Any] else { return [:] }
+            var out = [Int: String]()
+            for (k, v) in section {
+                if let id = Int(k), let e = v as? [String: Any], let n = e["name"] as? String { out[id] = n }
+            }
+            return out
+        }
+        var names = GvlNames()
+        names.purposes = nameMap("purposes")
+        names.specialPurposes = nameMap("specialPurposes")
+        names.features = nameMap("features")
+        names.specialFeatures = nameMap("specialFeatures")
+        names.dataCategories = nameMap("dataCategories")
         var list = [GvlVendor]()
         if let vendors = raw["vendors"] as? [String: Any] {
             for (key, value) in vendors {
@@ -140,25 +245,52 @@ public actor CookiePandaAPI {
                 // in the GVL v3 document we already fetch.
                 let legInt = (v["legIntPurposes"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue } ?? []
                 let dataDecl = (v["dataDeclaration"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue } ?? []
-                let retention = (v["dataRetention"] as? [String: Any])?["stdRetention"] as? NSNumber
+                let ints: ([Any]?) -> [Int] = { ($0)?.compactMap { ($0 as? NSNumber)?.intValue } ?? [] }
+                let dr = v["dataRetention"] as? [String: Any]
+                let retention = dr?["stdRetention"] as? NSNumber
+                // Per-purpose retention: keys are STRINGS in JSON — parse, don't cast.
+                var perPurpose = [Int: Int]()
+                if let pr = dr?["purposes"] as? [String: Any] {
+                    for (k, val) in pr {
+                        if let pid = Int(k), let days = (val as? NSNumber)?.intValue { perPurpose[pid] = days }
+                    }
+                }
+                // v2.2+ per-language URLs (privacy policy + legitimate-interest claim).
+                var urls = [(langId: String, privacy: String?, legIntClaim: String?)]()
+                if let raw = v["urls"] as? [[String: Any]] {
+                    for u in raw {
+                        urls.append((
+                            langId: (u["langId"] as? String) ?? "en",
+                            privacy: u["privacy"] as? String,
+                            legIntClaim: u["legIntClaim"] as? String
+                        ))
+                    }
+                }
                 list.append(GvlVendor(
                     id: id,
                     name: name,
                     purposes: purposes,
                     policyUrl: v["policyUrl"] as? String,
+                    urls: urls,
                     legIntPurposes: legInt,
+                    specialPurposes: ints(v["specialPurposes"] as? [Any]),
+                    features: ints(v["features"] as? [Any]),
+                    specialFeatures: ints(v["specialFeatures"] as? [Any]),
                     usesCookies: (v["usesCookies"] as? NSNumber)?.boolValue ?? false,
                     cookieMaxAgeSeconds: (v["cookieMaxAgeSeconds"] as? NSNumber)?.intValue,
+                    cookieRefresh: (v["cookieRefresh"] as? NSNumber)?.boolValue ?? false,
+                    usesNonCookieAccess: (v["usesNonCookieAccess"] as? NSNumber)?.boolValue ?? false,
+                    deviceStorageDisclosureUrl: v["deviceStorageDisclosureUrl"] as? String,
                     stdRetention: retention?.intValue,
+                    purposeRetention: perPurpose,
                     dataDeclaration: dataDecl
                 ))
             }
         }
         list.sort { $0.name.lowercased() < $1.name.lowercased() }
-        return (version, list)
+        return (version, list, names)
     }
 
-    /// Google ATP provider ids from the edge mirror.
     public func fetchATP() async throws -> Set<Int> {
         let url = baseUrl.appendingPathComponent("v1/ac-providers.json")
         let (data, response) = try await session.data(from: url)
