@@ -291,7 +291,22 @@ struct CookiePandaContainer<Child: View>: View {
         let bundled = Translations.forLocale(locale)
         let customer = fetched?.translations[locale] ?? [:]
         for (k, v) in bundled { apply(&b, key: k, value: v) }
-        for (k, v) in customer { apply(&b, key: k, value: v) }
+        // The customer may translate and rebrand every label — but NOT the layer-1
+        // legal disclosure, and not while TCF applies. `message` carries the seven
+        // mandatory items (storage/access, processing by publisher + third parties,
+        // an example of the data, scope, withdrawal + how, vendor count — checks
+        // #3/#4/#5/#8/#9/#12); a customer override silently drops whichever ones
+        // their wording omits, and nothing downstream would notice.
+        //
+        // The web SDK already refuses this (it hides customer copy entirely in TCF
+        // mode and renders the generated disclosure instead). Native SDKs merged the
+        // override straight over the top, so the same product was strict in a
+        // browser and permissive in an app. Same rule everywhere now.
+        let tcfLocksDisclosure = fetched?.tcfApplies == true
+        for (k, v) in customer {
+            if tcfLocksDisclosure && k == "message" { continue }
+            apply(&b, key: k, value: v)
+        }
         banner = b
 
         // Disclose the full vendor + ad-partner sets in TCF jurisdictions.
