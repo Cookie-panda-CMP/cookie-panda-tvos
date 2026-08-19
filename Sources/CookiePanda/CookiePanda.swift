@@ -291,20 +291,21 @@ struct CookiePandaContainer<Child: View>: View {
         let bundled = Translations.forLocale(locale)
         let customer = fetched?.translations[locale] ?? [:]
         for (k, v) in bundled { apply(&b, key: k, value: v) }
-        // The customer may translate and rebrand every label — but NOT the layer-1
-        // legal disclosure, and not while TCF applies. `message` carries the seven
-        // mandatory items (storage/access, processing by publisher + third parties,
-        // an example of the data, scope, withdrawal + how, vendor count — checks
-        // #3/#4/#5/#8/#9/#12); a customer override silently drops whichever ones
-        // their wording omits, and nothing downstream would notice.
+        // The customer MAY write their own layer-1 disclosure — they need to, to
+        // translate it and to match their voice. What they may not do is drop one
+        // of its seven mandatory items (checks #3/#4/#5/#8/#9/#12), so the admin
+        // API validates the wording element by element and refuses to store copy
+        // that is missing any of them.
         //
-        // The web SDK already refuses this (it hides customer copy entirely in TCF
-        // mode and renders the generated disclosure instead). Native SDKs merged the
-        // override straight over the top, so the same product was strict in a
-        // browser and permissive in an app. Same rule everywhere now.
-        let tcfLocksDisclosure = fetched?.tcfApplies == true
+        // This is the belt to that braces: settings saved before those rules
+        // existed are still out there. `{vendors}` is the machine-checkable marker
+        // of a real disclosure — the validator requires it (a hardcoded number
+        // goes stale, check #12), and the old marketing defaults never had it. No
+        // marker under TCF means the copy predates validation, so we fall back to
+        // our own compliant wording rather than render whatever it says.
+        let tcfApplies = fetched?.tcfApplies == true
         for (k, v) in customer {
-            if tcfLocksDisclosure && k == "message" { continue }
+            if tcfApplies && k == "message" && !v.contains("{vendors}") { continue }
             apply(&b, key: k, value: v)
         }
         banner = b
