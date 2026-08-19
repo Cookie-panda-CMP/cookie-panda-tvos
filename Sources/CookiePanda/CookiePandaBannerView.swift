@@ -10,6 +10,7 @@ public struct CookiePandaBannerView: View {
     /// the vendor link. `nil` while the GVL loads — the count clause is dropped
     /// rather than rendered as "0".
     let vendorCount: Int?
+    let gvlNames: GvlNames
     let onAcceptAll: () -> Void
     let onRejectAll: () -> Void
     let onManage: () -> Void
@@ -19,6 +20,7 @@ public struct CookiePandaBannerView: View {
     public init(
         config: BannerConfig,
         vendorCount: Int? = nil,
+        gvlNames: GvlNames = GvlNames(),
         onAcceptAll: @escaping () -> Void,
         onRejectAll: @escaping () -> Void,
         onManage: @escaping () -> Void = {},
@@ -26,13 +28,30 @@ public struct CookiePandaBannerView: View {
     ) {
         self.config = config
         self.vendorCount = vendorCount
+        self.gvlNames = gvlNames
         self.onAcceptAll = onAcceptAll
         self.onRejectAll = onRejectAll
         self.onManage = onManage
         self.onShowVendors = onShowVendors
     }
 
-    private var message: String { Translations.render(config.message, vendorCount: vendorCount) }
+    /// The layer-1 disclosure with the live vendor count filled in, followed by
+    /// the Purposes / Special Features named exactly as the GVL names them.
+    ///
+    /// `useStack: true` — on a 10-foot UI the ten individual purpose names overflow
+    /// the notice and truncate, and a truncated list fails check #7 just as surely
+    /// as a paraphrase. GVL Stack 42 covers purposes 2–11 exactly, so it restates
+    /// the same disclosure in one line. See ``Layer1Disclosure``.
+    private var message: String {
+        let base = Translations.render(config.message, vendorCount: vendorCount)
+        let purposeLine = Layer1Disclosure.line(
+            names: gvlNames,
+            useStack: true,
+            purposesLabel: config.purposesLabel,
+            specialFeaturesLabel: config.specialFeaturesLabel
+        )
+        return purposeLine.isEmpty ? base : base + " " + purposeLine
+    }
     private var vendorsLabel: String { Translations.render(config.vendorsText, vendorCount: vendorCount) }
 
     public var body: some View {

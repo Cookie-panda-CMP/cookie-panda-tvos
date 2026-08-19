@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.4.1"
+    public static let version = "0.4.2"
 }
 
 /// Public re-show entry point (TCF v2.2 policy checks #31/#32 — withdrawal must
@@ -201,6 +201,9 @@ struct CookiePandaContainer<Child: View>: View {
                 CookiePandaBannerView(
                     config: banner,
                     vendorCount: vendorCount,
+                    // Layer 1 must name Purposes/Special Features with the GVL's own
+                    // names (check #7) — hand the fetched list to the view.
+                    gvlNames: gvlNames,
                     onAcceptAll: { Task { await commit(acceptAllSelection()) } },
                     onRejectAll: { Task { await commit(.rejectAll) } },
                     onManage: { openVendorList = false; showCustomize = true },
@@ -323,6 +326,8 @@ struct CookiePandaContainer<Child: View>: View {
         case "save_text":     b.saveText = value
         case "vendors_text":  b.vendorsText = value
         case "privacy_text":  b.privacyChoicesText = value
+        case "purposes_label": b.purposesLabel = value
+        case "special_features_label": b.specialFeaturesLabel = value
         default: break
         }
     }

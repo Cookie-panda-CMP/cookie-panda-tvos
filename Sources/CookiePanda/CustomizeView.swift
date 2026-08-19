@@ -78,7 +78,7 @@ public struct CustomizeView: View {
                     }
                 }
                 Section(header: Text("Special features (off by default)")) {
-                    ForEach(TCFCatalog.specialFeatures) { f in row(f, set: $sfOn, liEligible: false) }
+                    ForEach(TCFCatalog.specialFeatures) { f in row(f, set: $sfOn, liEligible: false, isSpecialFeature: true) }
                 }
                 Section {
                     NavigationLink(
@@ -152,13 +152,21 @@ public struct CustomizeView: View {
         + "remembered on this device."
 
     @ViewBuilder
-    private func row(_ p: ConsentPurpose, set: Binding<Set<Int>>, counts: String = "", liEligible: Bool) -> some View {
-        Toggle(isOn: member(set, p.id)) {
+    private func row(_ p: ConsentPurpose, set: Binding<Set<Int>>, counts: String = "",
+                     liEligible: Bool, isSpecialFeature: Bool = false) -> some View {
+        // Policy Appendix B(b) / check #15 wants the STANDARD text. The GVL is the
+        // only authoritative copy, so prefer what we fetched and treat the bundled
+        // catalog as the offline fallback — bundling alone is how Special Feature 2's
+        // name went stale when GVL v172 renamed it.
+        let liveName = (isSpecialFeature ? names.specialFeatures[p.id] : names.purposes[p.id]) ?? p.name
+        let liveDetail = (isSpecialFeature ? names.specialFeatureDescriptions[p.id] : names.purposeDescriptions[p.id]) ?? p.detail
+        let liveIllustrations = (isSpecialFeature ? names.specialFeatureIllustrations[p.id] : names.purposeIllustrations[p.id]) ?? p.illustrations
+        return Toggle(isOn: member(set, p.id)) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(p.name)
-                Text(p.detail).font(.caption).foregroundColor(.secondary)
+                Text(liveName)
+                Text(liveDetail).font(.caption).foregroundColor(.secondary)
                 // TCF v2.2 policy check #15 — standard illustrations.
-                ForEach(Array(p.illustrations.enumerated()), id: \.offset) { _, ex in
+                ForEach(Array(liveIllustrations.enumerated()), id: \.offset) { _, ex in
                     Text("• " + ex).font(.caption2).foregroundColor(.secondary)
                 }
                 // Per-purpose legal-basis counts (TCF v2.2 check #25).

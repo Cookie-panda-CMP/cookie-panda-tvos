@@ -1,16 +1,19 @@
 import Foundation
 
-/// The IAB TCF v2.2 standard purposes (1–11) and special features (1–2), with
-/// the user-facing names + descriptions shown in the Customize ("layer 2")
-/// screen. These are standardised by the TCF policy, so they're bundled (no
-/// network needed); vendor details come from the GVL.
+/// The IAB TCF standard purposes (1–11) and special features (1–2).
+///
+/// **Every string below is verbatim from the Global Vendor List** (`purposes` and
+/// `specialFeatures` sections). TCF Policy Appendix B(b) requires the *standard*
+/// user-friendly text — a paraphrase fails policy check #15, which is exactly how
+/// the Roku submission was rejected in Aug 2026. Do not reword these.
+///
+/// These are the offline fallback. When the GVL fetch succeeds, the live texts in
+/// ``GvlNames`` win — see ``CustomizeView``. Regenerate with `scripts/gen-tcf-catalog.py`.
 public struct ConsentPurpose: Identifiable, Sendable {
     public let id: Int
     public let name: String
     public let detail: String
-    /// Standard TCF "illustrations" — plain-language examples for the purpose
-    /// (IAB validator policy check #15). Bundled to match the GVL's standard
-    /// texts. Empty for special features (the GVL ships none).
+    /// Standard TCF "illustrations" — plain-language examples (policy check #15).
     public let illustrations: [String]
 
     public init(id: Int, name: String, detail: String, illustrations: [String] = []) {
@@ -22,52 +25,87 @@ public struct ConsentPurpose: Identifiable, Sendable {
 }
 
 public enum TCFCatalog {
-    /// LI-eligible purposes under TCF v2.2 — legitimate interest is permitted
-    /// ONLY for 2, 7, 8, 9, 10, 11 (never the personalisation purposes 3–6).
+    /// LI-eligible purposes under TCF — legitimate interest is permitted ONLY for
+    /// 2, 7, 8, 9, 10, 11 (never the personalisation purposes 3–6).
     public static let liEligiblePurposes: Set<Int> = [2, 7, 8, 9, 10, 11]
 
-    /// IAB purposes 1–11 with the standard names, descriptions and illustrations.
+    /// GVL Stack 42 — covers exactly purposes 2–11, which is exactly the set we
+    /// disclose, so it may be shown in place of the ten individual names. Used on
+    /// the first layer where the full list would overflow (TV/CTV).
+    public static let stack42Name = "Personalised advertising and content, advertising and content measurement, audience research and services development"
+
     public static let purposes: [ConsentPurpose] = [
         ConsentPurpose(id: 1, name: "Store and/or access information on a device",
-            detail: "Cookies, device identifiers or other information can be stored or accessed on your device for the purposes presented to you.",
-            illustrations: ["Most purposes explained in this notice rely on the storage or accessing of information from your device when you use an app or visit a website. For example, a vendor or publisher might need to store a cookie on your device during your first visit, to be able to recognise your device during your next visits."]),
+            detail: "Cookies, device or similar online identifiers (e.g. login-based identifiers, randomly assigned identifiers, network based identifiers) together with other information (e.g. browser type and information, language, screen size, supported technologies etc.) can be stored or read on your device to recognise it each time it connects to an app or to a website, for one or several of the purposes presented here.",
+            illustrations: [
+                "Most purposes explained in this notice rely on the storage or accessing of information from your device when you use an app or visit a website. For example, a vendor or publisher might need to store a cookie on your device during your first visit on a website, to be able to recognise your device during your next visits (by accessing this cookie each time).",
+            ]),
         ConsentPurpose(id: 2, name: "Use limited data to select advertising",
-            detail: "Advertising can be shown using non-precise data such as your approximate location, content you're viewing, or your device type.",
-            illustrations: ["An advertisement about a fresh food delivery service is shown while you read an article about healthy eating, based only on the content of the page you are looking at."]),
+            detail: "Advertising presented to you on this service can be based on limited data, such as the website or app you are using, your non-precise location, your device type or which content you are (or have been) interacting with (for example, to limit the number of times an ad is presented to you).",
+            illustrations: [
+                "A car manufacturer wants to promote its electric vehicles to environmentally conscious users living in the city after office hours. The advertising is presented on a page with related content (such as an article on climate change actions) after 6:30 p.m. to users whose non-precise location suggests that they are in an urban zone.",
+                "A large producer of watercolour paints wants to carry out an online advertising campaign for its latest watercolour range, diversifying its audience to reach as many amateur and professional artists as possible and avoiding showing the ad next to mismatched content (for instance, articles about how to paint your house). The number of times that the ad has been presented to you is detected and limited, to avoid presenting it too often.",
+            ]),
         ConsentPurpose(id: 3, name: "Create profiles for personalised advertising",
-            detail: "Information about your activity can be combined into a profile so that tailored advertising can be shown to you.",
-            illustrations: ["A profile is built about you and your interests to show you personalised advertisements, based on, for example, the online content you consume and the products you have bought."]),
+            detail: "Information about your activity on this service (such as forms you submit, content you look at) can be stored and combined with other information about you (for example, information from your previous activity on this service and other websites or apps) or similar users. This is then used to build or improve a profile about you (that might include possible interests and personal aspects). Your profile can be used (also later) to present advertising that appears more relevant based on your possible interests by this and other entities.",
+            illustrations: [
+                "If you read several articles about the best bike accessories to buy, this information could be used to create a profile about your interest in bike accessories. Such a profile may be used or improved later on, on the same or a different website or app to present you with advertising for a particular bike accessory brand. If you also look at a configurator for a vehicle on a luxury car manufacturer website, this information could be combined with your interest in bikes to refine your profile and make an assumption that you are interested in luxury cycling gear.",
+                "An apparel company wishes to promote its new line of high-end baby clothes. It gets in touch with an agency that has a network of clients with high income customers (such as high-end supermarkets) and asks the agency to create profiles of young parents or couples who can be assumed to be wealthy and to have a new child, so that these can later be used to present advertising within partner apps based on those profiles.",
+            ]),
         ConsentPurpose(id: 4, name: "Use profiles to select personalised advertising",
-            detail: "Advertising can be tailored to you based on a profile built from your activity.",
-            illustrations: ["An advertisement for a sale on running shoes is shown to you because a profile built about you indicated you were previously looking at running shoes on a retailer's mobile app."]),
+            detail: "Advertising presented to you on this service can be based on your advertising profiles, which can reflect your activity on this service or other websites or apps (like the forms you submit, content you look at), possible interests and personal aspects.",
+            illustrations: [
+                "An online retailer wants to advertise a limited sale on running shoes. It wants to target advertising to users who previously looked at running shoes on its mobile app. Tracking technologies might be used to recognise that you have previously used the mobile app to consult running shoes, in order to present you with the corresponding advertisement on the app.",
+                "A profile created for personalised advertising in relation to a person having searched for bike accessories on a website can be used to present the relevant advertisement for bike accessories on a mobile app of another organisation.",
+            ]),
         ConsentPurpose(id: 5, name: "Create profiles to personalise content",
-            detail: "Information about your activity can be combined into a profile so that tailored content can be shown to you.",
-            illustrations: ["A profile is built about you and your interests to show you personalised content that is more relevant to you, based on the online content you consume."]),
+            detail: "Information about your activity on this service (for instance, forms you submit, non-advertising content you look at) can be stored and combined with other information about you (such as your previous activity on this service or other websites or apps) or similar users. This is then used to build or improve a profile about you (which might for example include possible interests and personal aspects). Your profile can be used (also later) to present content that appears more relevant based on your possible interests, such as by adapting the order in which content is shown to you, so that it is even easier for you to find content that matches your interests.",
+            illustrations: [
+                "You read several articles on how to build a treehouse on a social media platform. This information might be added to a profile to mark your interest in content related to outdoors as well as do-it-yourself guides (with the objective of allowing the personalisation of content, so that for example you are presented with more blog posts and articles on treehouses and wood cabins in the future).",
+                "You have viewed three videos on space exploration across different TV apps. An unrelated news platform with which you have had no contact builds a profile based on that viewing behaviour, marking space exploration as a topic of possible interest for other videos.",
+            ]),
         ConsentPurpose(id: 6, name: "Use profiles to select personalised content",
-            detail: "Content can be tailored to you based on a profile built from your activity.",
-            illustrations: ["Articles about a city are shown to you on a news app because a profile built about you indicated you were interested in travel to that city."]),
+            detail: "Content presented to you on this service can be based on your content personalisation profiles, which can reflect your activity on this or other services (for instance, the forms you submit, content you look at), possible interests and personal aspects. This can for example be used to adapt the order in which content is shown to you, so that it is even easier for you to find (non-advertising) content that matches your interests.",
+            illustrations: [
+                "You read articles on vegetarian food on a social media platform and then use the cooking app of an unrelated company. The profile built about you on the social media platform will be used to present you vegetarian recipes on the welcome screen of the cooking app.",
+                "You have viewed three videos about rowing across different websites. An unrelated video sharing platform will recommend five other videos on rowing that may be of interest to you when you use your TV app, based on a profile built about you when you visited those different websites to watch online videos.",
+            ]),
         ConsentPurpose(id: 7, name: "Measure advertising performance",
-            detail: "The performance and effectiveness of ads you see or interact with can be measured.",
-            illustrations: ["You have clicked on an advertisement about a discount on a music streaming service: the vendor of the ad wants to measure whether you, and others who clicked, went on to subscribe."]),
+            detail: "Information regarding which advertising is presented to you and how you interact with it can be used to determine how well an advert has worked for you or other users and whether the goals of the advertising were reached. For instance, whether you saw an ad, whether you clicked on it, whether it led you to buy a product or visit a website, etc. This is very helpful to understand the relevance of advertising campaigns.",
+            illustrations: [
+                "You have clicked on an advertisement about a “black Friday” discount by an online shop on the website of a publisher and purchased a product. Your click will be linked to this purchase. Your interaction and that of other users will be measured to know how many clicks on the ad led to a purchase.",
+                "You are one of very few to have clicked on an advertisement about an “international appreciation day” discount by an online gift shop within the app of a publisher. The publisher wants to have reports to understand how often a specific ad placement within the app, and notably the “international appreciation day” ad, has been viewed or clicked by you and other users, in order to help the publisher and its partners (such as agencies) optimise ad placements.",
+            ]),
         ConsentPurpose(id: 8, name: "Measure content performance",
-            detail: "The performance and effectiveness of content you see or interact with can be measured.",
-            illustrations: ["You have read an article on how to start a vegetable garden: the publisher wants to measure how many readers, like you, read the whole article or only a portion of it."]),
-        ConsentPurpose(id: 9, name: "Understand audiences through statistics",
-            detail: "Reports can be generated based on combinations of data to understand audiences and improve services.",
-            illustrations: ["The owner of an online bookstore wants to understand the types of visitors looking at their store, aggregating data such as age range and interests to adapt its offering."]),
+            detail: "Information regarding which content is presented to you and how you interact with it can be used to determine whether the (non-advertising) content e.g. reached its intended audience and matched your interests. For instance, whether you read an article, watch a video, listen to a podcast or look at a product description, how long you spent on this service and the web pages you visit etc. This is very helpful to understand the relevance of (non-advertising) content that is shown to you.",
+            illustrations: [
+                "You have read a blog post about hiking on a mobile app of a publisher and followed a link to a recommended and related post. Your interactions will be recorded as showing that the initial hiking post was useful to you and that it was successful in interesting you in the related post. This will be measured to know whether to produce more posts on hiking in the future and where to place them on the home screen of the mobile app.",
+                "You were presented a video on fashion trends, but you and several other users stopped watching after 30 seconds. This information is then used to evaluate the right length of future videos on fashion trends.",
+            ]),
+        ConsentPurpose(id: 9, name: "Understand audiences through statistics or combinations of data from different sources",
+            detail: "Reports can be generated based on the combination of data sets (like user profiles, statistics, market research, analytics data) regarding your interactions and those of other users with advertising or (non-advertising) content to identify common characteristics (for instance, to determine which target audiences are more receptive to an ad campaign or to certain contents).",
+            illustrations: [
+                "The owner of an online bookstore wants commercial reporting showing the proportion of visitors who consulted and left its site without buying, or consulted and bought the last celebrity autobiography of the month, as well as the average age and the male/female distribution of each category. Data relating to your navigation on its site and to your personal characteristics is then used and combined with other such data to produce these statistics.",
+                "An advertiser wants to better understand the type of audience interacting with its adverts. It calls upon a research institute to compare the characteristics of users who interacted with the ad with typical attributes of users of similar platforms, across different devices. This comparison reveals to the advertiser that its ad audience is mainly accessing the adverts through mobile devices and is likely in the 45-60 age range.",
+            ]),
         ConsentPurpose(id: 10, name: "Develop and improve services",
-            detail: "Your data can be used to improve existing systems and software and to develop new products.",
-            illustrations: ["A technology platform working with a social media provider observes a growth in mobile app users and improves the app to make it run faster on those devices."]),
+            detail: "Information about your activity on this service, such as your interaction with ads or content, can be very helpful to improve products and services and to build new products and services based on user interactions, the type of audience, etc. This specific purpose does not include the development or improvement of user profiles and identifiers.",
+            illustrations: [
+                "A technology platform working with a social media provider notices a growth in mobile app users, and sees based on their profiles that many of them are connecting through mobile connections. It uses a new technology to deliver ads that are formatted for mobile devices and that are low-bandwidth, to improve their performance.",
+                "An advertiser is looking for a way to display ads on a new type of consumer device. It collects information regarding the way users interact with this new kind of device to determine whether it can build a new mechanism for displaying advertising on this type of device.",
+            ]),
         ConsentPurpose(id: 11, name: "Use limited data to select content",
-            detail: "Content can be shown using non-precise data such as your approximate location or content you're viewing.",
-            illustrations: ["A travel magazine has published an article about new attractions in a city; the article is shown first to readers whose approximate location suggests they live in that region."]),
+            detail: "Content presented to you on this service can be based on limited data, such as the website or app you are using, your non-precise location, your device type, or which content you are (or have been) interacting with (for example, to limit the number of times a video or an article is presented to you).",
+            illustrations: [
+                "A travel magazine has published an article on its website about the new online courses proposed by a language school, to improve travelling experiences abroad. The school’s blog posts are inserted directly at the bottom of the page, and selected on the basis of your non-precise location (for instance, blog posts explaining the course curriculum for different languages than the language of the country you are situated in).",
+                "A sports news mobile app has started a new section of articles covering the most recent football games. Each article includes videos hosted by a separate streaming platform showcasing the highlights of each match. If you fast-forward a video, this information may be used to select a shorter video to play next.",
+            ]),
     ]
 
-    /// Special features — OFF by default; must be explicitly opted into.
     public static let specialFeatures: [ConsentPurpose] = [
         ConsentPurpose(id: 1, name: "Use precise geolocation data",
-            detail: "Your precise location (within a few metres) can be used in support of the purposes shown."),
-        ConsentPurpose(id: 2, name: "Actively scan device characteristics for identification",
-            detail: "Your device can be identified based on a scan of its unique combination of characteristics."),
+            detail: "With your acceptance, your precise location (within a radius of less than 500 metres) may be used in support of the purposes explained in this notice."),
+        ConsentPurpose(id: 2, name: "Identify devices based on information actively requested",
+            detail: "With your acceptance, certain characteristics specific to your device might be requested and used to distinguish it from other devices (such as the installed fonts or plugins, the resolution of your screen) in support of the purposes explained in this notice."),
     ]
 }

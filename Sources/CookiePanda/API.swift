@@ -24,7 +24,28 @@ public struct GvlNames: Sendable {
     public var features: [Int: String] = [:]
     public var specialFeatures: [Int: String] = [:]
     public var dataCategories: [Int: String] = [:]
+
+    /// Standard user-friendly TEXT and illustrations for each purpose / special
+    /// feature, straight from the GVL.
+    ///
+    /// TCF Policy Appendix B(b) requires the *standard* text, and the GVL is the
+    /// only place it is authoritative. Bundling a copy is what let Special Feature
+    /// 2 go stale when GVL v172 renamed it — so these win over ``TCFCatalog``
+    /// whenever the fetch succeeded, and the bundle is the offline fallback only.
+    public var purposeDescriptions: [Int: String] = [:]
+    public var purposeIllustrations: [Int: [String]] = [:]
+    public var specialFeatureDescriptions: [Int: String] = [:]
+    public var specialFeatureIllustrations: [Int: [String]] = [:]
+
+    /// GVL Stack id → name. A Stack may be shown on layer 1 in place of its
+    /// purposes only when the purposes it covers exactly match what we disclose.
+    public var stacks: [Int: String] = [:]
+
     public init() {}
+
+    /// True when a GVL fetch actually populated this — callers fall back to the
+    /// bundled catalog when false.
+    public var isPopulated: Bool { !purposes.isEmpty }
 }
 
 public struct GvlVendor: Identifiable, Sendable {
@@ -220,11 +241,23 @@ public actor CookiePandaAPI {
         let version = (raw["vendorListVersion"] as? NSNumber)?.intValue ?? 0
         // id → name maps so the vendor disclosure reads as words (#15/#19/#28).
         // GVL keys are STRINGS; parse them, never cast.
-        func nameMap(_ key: String) -> [Int: String] {
+        func field(_ key: String, _ prop: String) -> [Int: String] {
             guard let section = raw[key] as? [String: Any] else { return [:] }
             var out = [Int: String]()
             for (k, v) in section {
-                if let id = Int(k), let e = v as? [String: Any], let n = e["name"] as? String { out[id] = n }
+                if let id = Int(k), let e = v as? [String: Any], let n = e[prop] as? String { out[id] = n }
+            }
+            return out
+        }
+        func nameMap(_ key: String) -> [Int: String] { field(key, "name") }
+        func illustrationMap(_ key: String) -> [Int: [String]] {
+            guard let section = raw[key] as? [String: Any] else { return [:] }
+            var out = [Int: [String]]()
+            for (k, v) in section {
+                if let id = Int(k), let e = v as? [String: Any],
+                   let ill = e["illustrations"] as? [Any] {
+                    out[id] = ill.compactMap { $0 as? String }
+                }
             }
             return out
         }
@@ -234,6 +267,12 @@ public actor CookiePandaAPI {
         names.features = nameMap("features")
         names.specialFeatures = nameMap("specialFeatures")
         names.dataCategories = nameMap("dataCategories")
+        // The standard user-friendly texts (#15) — see GvlNames.purposeDescriptions.
+        names.purposeDescriptions = field("purposes", "description")
+        names.purposeIllustrations = illustrationMap("purposes")
+        names.specialFeatureDescriptions = field("specialFeatures", "description")
+        names.specialFeatureIllustrations = illustrationMap("specialFeatures")
+        names.stacks = nameMap("stacks")
         var list = [GvlVendor]()
         if let vendors = raw["vendors"] as? [String: Any] {
             for (key, value) in vendors {
@@ -361,6 +400,8 @@ public actor CookiePandaAPI {
             saveText: copy["save_text"] as? String ?? "Save preferences",
             vendorsText: copy["vendors_text"] as? String ?? BannerConfig().vendorsText,
             privacyChoicesText: copy["privacy_text"] as? String ?? BannerConfig().privacyChoicesText,
+            purposesLabel: copy["purposes_label"] as? String ?? BannerConfig().purposesLabel,
+            specialFeaturesLabel: copy["special_features_label"] as? String ?? BannerConfig().specialFeaturesLabel,
             layout: BannerLayout(rawValue: behavior["layout"] as? String ?? "modal") ?? .modal,
             showReject: behavior["show_reject"] as? Bool ?? true,
             showSettings: behavior["show_settings"] as? Bool ?? false,

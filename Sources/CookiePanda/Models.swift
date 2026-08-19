@@ -45,6 +45,11 @@ public struct BannerConfig: Codable, Equatable, Sendable {
     public var vendorsText: String
     /// Label of the floating resurface control (checks #31/#32).
     public var privacyChoicesText: String
+    /// Section labels for the generated layer-1 purpose sentence (check #7).
+    /// Only these labels are ours to translate — the Purpose, Stack and
+    /// Special Feature names themselves must stay verbatim from the GVL.
+    public var purposesLabel: String
+    public var specialFeaturesLabel: String
 
     public var layout: BannerLayout
     public var showReject: Bool
@@ -73,6 +78,8 @@ public struct BannerConfig: Codable, Equatable, Sendable {
         saveText: String = "Save preferences",
         vendorsText: String = "See our [[{vendors} ]]vendors",
         privacyChoicesText: String = "Privacy choices",
+        purposesLabel: String = "Purposes",
+        specialFeaturesLabel: String = "Special features",
         layout: BannerLayout = .modal,    // TV default: modal so it's hard to miss
         showReject: Bool = true,
         showSettings: Bool = false,        // simpler on TV remote; toggle in v0.2
@@ -94,6 +101,8 @@ public struct BannerConfig: Codable, Equatable, Sendable {
         self.saveText = saveText
         self.vendorsText = vendorsText
         self.privacyChoicesText = privacyChoicesText
+        self.purposesLabel = purposesLabel
+        self.specialFeaturesLabel = specialFeaturesLabel
         self.layout = layout
         self.showReject = showReject
         self.showSettings = showSettings
