@@ -117,6 +117,10 @@ public struct CustomizeView: View {
                 }
             }
         }
+        // Opaque backdrop: the sheet inherits a clear background when the SDK
+        // is hosted in a transparent overlay window (UIKit apps), which let
+        // the layer-1 banner bleed through the preferences screen.
+        .background(config.backgroundDarkColor.swiftUIColor.ignoresSafeArea())
         .tint(primary)
     }
 
