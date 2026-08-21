@@ -382,9 +382,17 @@ struct CookiePandaContainer<Child: View>: View {
                 cmpId: r?.cmpId ?? 0,
                 cmpVersion: r?.cmpVersion ?? 1,
                 publisherCC: r?.country ?? "",
+                // The TC String encodes legitimate interest, so the pre-parsed keys
+                // MUST carry it too — technical check #4 is precisely that the
+                // stored values match the string. These parameters default to
+                // empty, so omitting them wrote all-zero LI while the string said
+                // purposes 2/7/9/10 were established: two different answers from
+                // one CMP, and vendors reading the keys saw no LI at all.
                 purposeConsents: selection.purposes,
+                purposeLegitimateInterests: selection.purposeLI,
                 specialFeatureOptIns: selection.specialFeatures,
-                vendorConsents: selection.vendors
+                vendorConsents: selection.vendors,
+                vendorLegitimateInterests: selection.vendorLI
             )
         }
 
