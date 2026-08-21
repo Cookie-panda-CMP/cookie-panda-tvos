@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.4.2"
+    public static let version = "0.4.3"
 }
 
 /// Public re-show entry point (TCF v2.2 policy checks #31/#32 — withdrawal must
@@ -313,7 +313,15 @@ struct CookiePandaContainer<Child: View>: View {
         // Disclose the full vendor + ad-partner sets in TCF jurisdictions.
         if fetched?.tcfApplies == true {
             if let gvl = try? await api.fetchGVL(gvlUrl: fetched?.gvlUrl) {
-                allVendors = gvl.vendors
+                // Narrow the ~1,000-vendor GVL to the ones THIS property discloses.
+                // Roku has always done this; tvOS did not, so an Apple TV app
+                // announced "our 1013 third-party vendors" for a property
+                // disclosing 12 — and signalled consent for all 1,013 on
+                // Accept-all, inside the CTV environment IAB has approved.
+                let disclosed = fetched?.vendorIds ?? []
+                allVendors = disclosed.isEmpty
+                    ? gvl.vendors
+                    : gvl.vendors.filter { disclosed.contains($0.id) }
                 gvlVersion = gvl.version
                 gvlNames = gvl.names
             }

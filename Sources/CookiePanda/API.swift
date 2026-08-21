@@ -9,6 +9,16 @@ public struct RemoteConfig: Sendable {
     public let country: String?
     public let tcfApplies: Bool
     public let gvlUrl: String?
+    /// The GVL vendor ids THIS property discloses (`vendor_ids` in /v1/config).
+    ///
+    /// The GVL ships ~1,000 vendors; a publisher discloses a curated handful. The
+    /// SDK MUST narrow to this set: the count on layer 1 is a policy claim
+    /// (check #12), and every id here lands in the TC string's disclosedVendors
+    /// segment and in vendorConsents on Accept-all.
+    ///
+    /// Empty means "config did not say" — fall back to the whole GVL rather than
+    /// disclosing nothing, since a banner with zero vendors is its own failure.
+    public let vendorIds: Set<Int>
     /// TCF processing model. `true` (compliance.tcf_mode == "consent-li") surfaces
     /// per-purpose + per-vendor legitimate-interest OBJECT controls and emits the
     /// PurposesLITransparency + VendorLegitimateInterest signals. Default false =
@@ -442,6 +452,8 @@ public actor CookiePandaAPI {
             country: country,
             tcfApplies: tcfApplies,
             gvlUrl: compliance["gvl_url"] as? String,
+            // Top level, NOT under `compliance` — see /v1/config.
+            vendorIds: Set(((raw["vendor_ids"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.intValue }),
             liMode: (compliance["tcf_mode"] as? String) == "consent-li"
         )
     }
