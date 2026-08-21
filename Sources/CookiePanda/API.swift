@@ -441,7 +441,13 @@ public actor CookiePandaAPI {
 
         let country = (raw["country"] as? String)?.uppercased()
         let jurisdiction = compliance["jurisdiction"] as? String
-        let tcfApplies = jurisdiction == "gdpr" || (country != nil && tcfCountries.contains(country!))
+        // The edge signals jurisdiction two ways: newer configs carry a
+        // `compliance.jurisdiction` / `country` block, while the current
+        // `/v1/config` responses put `gdpr_applies` + `tcf_enabled` at the
+        // top level. Honour both (same fix as the Flutter SDK 0.4.3).
+        let tcfApplies = jurisdiction == "gdpr"
+            || ((raw["gdpr_applies"] as? Bool) == true && (raw["tcf_enabled"] as? Bool) == true)
+            || (country != nil && tcfCountries.contains(country!))
 
         return RemoteConfig(
             banner: banner,
