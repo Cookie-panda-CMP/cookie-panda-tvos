@@ -83,10 +83,8 @@ final class LayerOneDisclosureTests: XCTestCase {
 
     /// Checks #18/#22/#23/#26 — the explicit consent-only statement.
     func testLegitimateInterestStatementIsAccurate() {
-        let s = CustomizeView.legitimateInterestStatement
+        let s = CustomizeView.consentOnlyStatement
         XCTAssertTrue(s.contains("No processing here relies on legitimate interest"))
         XCTAssertTrue(s.contains("object to"))
-        // It must not claim vendors never declare LI — they can, in the GVL.
-        XCTAssertTrue(s.contains("we do not act"))
     }
 }

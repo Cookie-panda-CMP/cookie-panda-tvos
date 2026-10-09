@@ -29,5 +29,6 @@ public enum CookiePandaStorage {
 
     public static func reset() {
         defaults.removeObject(forKey: kConsent)
+        IABGPPKeys.clear(from: defaults)
     }
 }

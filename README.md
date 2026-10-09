@@ -7,6 +7,8 @@ SwiftUI, zero third-party dependencies.
   parity with the web/Flutter encoders, verified on the Apple TV simulator).
 - Writes the standard **`IABTCF_*` keys** to `UserDefaults.standard` (unprefixed)
   so ad SDKs read consent.
+- **IAB GPP v1.1** string (EU `tcfeuv2`, US `usnat` + state sections) built
+  on-device, identical to the web SDK, written to the **`IABGPP_*` keys**.
 - Full-screen **10-foot UI** with remote/D-pad focus (focused button fills),
   monochrome Cookie Panda default theme.
 
@@ -44,7 +46,20 @@ The banner overlays on first launch; an already-decided viewer sees nothing.
    Google ad partners.
 3. On Accept-all / Reject-all, builds the TC + AC string on-device, writes the
    `IABTCF_*` keys, and `POST`s consent (`app_token`, `tcf_string`, `gac_string`,
-   `source: ctv`).
+   `gpp_string`, `gpp_sid`, `source: ctv`).
+4. Builds the GPP string for the viewer's jurisdiction and writes the IAB GPP
+   in-app keys. EU → section 2 (mirrors the TC string); US → 7 (`usnat`) plus the
+   state's section (e.g. California → `7_8`); elsewhere → no `IABGPP_*` keys.
+
+| Key | Value |
+|---|---|
+| `IABGPP_HDR_Version` | `1` |
+| `IABGPP_HDR_Sections` / `IABGPP_GppSID` | section ids, `_`-separated (e.g. `7_8`) |
+| `IABGPP_HDR_GppString` | the full GPP string |
+| `IABGPP_<id>_String` | each section's payload (e.g. `IABGPP_2_String`) |
+
+Every `IABGPP_*` key is removed when no section applies and on
+`CookiePandaStorage.reset()`.
 
 ## API
 
@@ -58,6 +73,16 @@ The banner overlays on first launch; an already-decided viewer sees nothing.
 | `rememberDecision` | `true` | Skip if consent is already stored. |
 | `resurfaceControl` | `true` | Show the focusable "Privacy choices" pill after a decision (TCF v2.2 #31/#32). |
 | `onChange` | — | `(ConsentCategories) -> Void`. |
+
+### Ad-request params
+
+Same fields as the web SDK's `CookiePanda.getAdParams()` — pass them to SSAI /
+your ad server:
+
+```swift
+let p = CookiePandaSDK.getAdParams()
+// p.gdpr (0/1), p.gdprConsent, p.addtlConsent, p.gpp, p.gppSid ([Int])
+```
 
 ## Resurfacing the CMP (TCF v2.2 policy checks #31 / #32)
 

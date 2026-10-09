@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.4.4"
+    public static let version = "0.4.5"
 }
 
 /// Public re-show entry point (TCF v2.2 policy checks #31/#32 — withdrawal must
@@ -396,6 +396,16 @@ struct CookiePandaContainer<Child: View>: View {
             )
         }
 
+        // GPP: same sections + string as the web SDK; section 2 mirrors the TC string.
+        let gpp = GppEncoder.build(
+            sections: r?.gppSections ?? [],
+            advertising: categories.advertising,
+            analytics: categories.analytics,
+            knownChild: isKnownChild,
+            tcString: r?.tcfApplies == true ? tc : nil
+        )
+        IABGPPKeys.write(gpp, applicable: gpp.sectionIds)
+
         CookiePandaStorage.save(categories: categories)
 
         // Fan consent out to every App Attribution Partner SDK linked into the
@@ -419,6 +429,8 @@ struct CookiePandaContainer<Child: View>: View {
                 categories: categories,
                 tcString: tc,
                 acString: ac,
+                gppString: gpp.gppString,
+                gppSid: gpp.sectionIds,
                 source: "ctv",
                 userAgent: "CookiePanda-tvOS/0.2"
             )

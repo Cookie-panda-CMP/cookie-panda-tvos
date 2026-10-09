@@ -19,7 +19,10 @@ let package = Package(
         .testTarget(
             name: "CookiePandaTests",
             dependencies: ["CookiePanda"],
-            path: "Tests/CookiePandaTests"
+            path: "Tests/CookiePandaTests",
+            // Symlink to the shared sdks/gpp-test-vectors.json, bundled so the
+            // simulator never reads the host path directly.
+            resources: [.copy("gpp-test-vectors.json")]
         ),
     ]
 )

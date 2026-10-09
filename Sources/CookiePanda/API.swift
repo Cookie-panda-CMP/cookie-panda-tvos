@@ -7,7 +7,11 @@ public struct RemoteConfig: Sendable {
     public let cmpVersion: Int
     public let vendorListVersion: Int
     public let country: String?
+    /// ISO-3166-2 subdivision without the country prefix (e.g. "CA" for California).
+    public let region: String?
     public let tcfApplies: Bool
+    /// GPP section ids that apply to this visitor (empty = no GPP).
+    public let gppSections: [Int]
     public let gvlUrl: String?
     /// The GVL vendor ids THIS property discloses (`vendor_ids` in /v1/config).
     ///
@@ -362,6 +366,8 @@ public actor CookiePandaAPI {
         categories: ConsentCategories,
         tcString: String,
         acString: String? = nil,
+        gppString: String = "",
+        gppSid: [Int] = [],
         source: String = "ctv",
         userAgent: String? = nil
     ) async throws {
@@ -384,6 +390,7 @@ public actor CookiePandaAPI {
         ]
         if !tcString.isEmpty { body["tcf_string"] = tcString }
         if let ac = acString, !ac.isEmpty { body["gac_string"] = ac }
+        if !gppString.isEmpty { body["gpp_string"] = gppString; body["gpp_sid"] = gppSid }
         if let ua = userAgent { body["user_agent"] = ua }
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
@@ -440,6 +447,7 @@ public actor CookiePandaAPI {
         }
 
         let country = (raw["country"] as? String)?.uppercased()
+        let region = (raw["region"] as? String)?.uppercased()
         let jurisdiction = compliance["jurisdiction"] as? String
         // The edge signals jurisdiction two ways: newer configs carry a
         // `compliance.jurisdiction` / `country` block, while the current
@@ -456,7 +464,11 @@ public actor CookiePandaAPI {
             cmpVersion: (raw["cmp_version"] as? NSNumber)?.intValue ?? 1,
             vendorListVersion: (raw["vendor_list_version"] as? NSNumber)?.intValue ?? 0,
             country: country,
+            region: region,
             tcfApplies: tcfApplies,
+            gppSections: GppJurisdiction.sections(
+                country: country, region: region, override: jurisdiction,
+                forced: ((compliance["gpp_sections"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.intValue }),
             gvlUrl: compliance["gvl_url"] as? String,
             // Top level, NOT under `compliance` — see /v1/config.
             vendorIds: Set(((raw["vendor_ids"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.intValue }),
