@@ -20,10 +20,12 @@ final class LayerOneDisclosureTests: XCTestCase {
         // 3. an example of that personal data
         XCTAssertTrue(m.contains("browsing data"))
         XCTAssertTrue(m.contains("unique identifiers"))
-        // 4. purposes, pointing at the full standard list
-        XCTAssertTrue(m.contains("under Customize"))
-        XCTAssertTrue(m.contains("personalised advertising"))
-        XCTAssertTrue(m.contains("measurement"))
+        // 4. purposes — named in the GVL's own words by the generated line the
+        //    banner appends (Layer1Disclosure), not paraphrased in the message.
+        let purposes = Layer1Disclosure.line(names: GvlNames(), useStack: false,
+                                             purposesLabel: "Purposes", specialFeaturesLabel: "Special features")
+        XCTAssertTrue(purposes.contains("Create profiles for personalised advertising"))
+        XCTAssertTrue(purposes.contains("Measure advertising performance"))
         // 5. scope — service-specific
         XCTAssertTrue(m.contains("applies to this app only"))
         // 6. withdrawal right + how
