@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.4.5"
+    public static let version = "0.4.6"
 }
 
 /// Public re-show entry point (TCF v2.2 policy checks #31/#32 — withdrawal must
@@ -318,10 +318,12 @@ struct CookiePandaContainer<Child: View>: View {
                 // announced "our 1013 third-party vendors" for a property
                 // disclosing 12 — and signalled consent for all 1,013 on
                 // Accept-all, inside the CTV environment IAB has approved.
-                let disclosed = fetched?.vendorIds ?? []
-                allVendors = disclosed.isEmpty
-                    ? gvl.vendors
-                    : gvl.vendors.filter { disclosed.contains($0.id) }
+                // An empty list means this property discloses NO vendors — never
+                // the whole GVL. Falling back to it is what made a property with
+                // no vendors announce "our 1170 partners" and consent to all of
+                // them on Accept-all. Vendors only come from the customer's list.
+                let disclosed = Set(fetched?.vendorIds ?? [])
+                allVendors = gvl.vendors.filter { disclosed.contains($0.id) }
                 gvlVersion = gvl.version
                 gvlNames = gvl.names
             }
