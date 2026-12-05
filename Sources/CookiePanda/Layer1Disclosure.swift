@@ -63,4 +63,36 @@ public enum Layer1Disclosure {
         }
         return out
     }
+
+    /// The same disclosure as ``line(names:purposeIds:specialFeatureIds:useStack:purposesLabel:specialFeaturesLabel:)``,
+    /// as list items for the layer-1 purposes box: Purpose 1 + the Stack 42 name when
+    /// `useStack` applies (else one item per purpose), and the special-feature names.
+    public struct Items: Equatable {
+        public let purposes: [String]
+        public let specialFeatures: [String]
+        public var isEmpty: Bool { purposes.isEmpty && specialFeatures.isEmpty }
+    }
+
+    public static func items(
+        names: GvlNames,
+        purposeIds: [Int] = Array(1...11),
+        specialFeatureIds: [Int] = [1, 2],
+        useStack: Bool
+    ) -> Items {
+        func purposeName(_ id: Int) -> String? {
+            names.purposes[id] ?? TCFCatalog.purposes.first { $0.id == id }?.name
+        }
+        func specialFeatureName(_ id: Int) -> String? {
+            names.specialFeatures[id] ?? TCFCatalog.specialFeatures.first { $0.id == id }?.name
+        }
+        let ids = purposeIds.sorted()
+        var purposes: [String]
+        if useStack && Set(ids).isSuperset(of: stack42Purposes) {
+            purposes = ids.filter { !stack42Purposes.contains($0) }.compactMap(purposeName)
+            purposes.append(names.stacks[42] ?? TCFCatalog.stack42Name)
+        } else {
+            purposes = ids.compactMap(purposeName)
+        }
+        return Items(purposes: purposes, specialFeatures: specialFeatureIds.sorted().compactMap(specialFeatureName))
+    }
 }

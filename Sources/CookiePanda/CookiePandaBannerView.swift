@@ -48,23 +48,14 @@ public struct CookiePandaBannerView: View {
         self.onShowVendors = onShowVendors
     }
 
-    /// The layer-1 disclosure with the live vendor count filled in, followed by
-    /// the Purposes / Special Features named exactly as the GVL names them.
-    ///
-    /// `useStack: true` — on a 10-foot UI the ten individual purpose names overflow
-    /// the notice and truncate, and a truncated list fails check #7 just as surely
-    /// as a paraphrase. GVL Stack 42 covers purposes 2–11 exactly, so it restates
-    /// the same disclosure in one line. See ``Layer1Disclosure``.
-    private var message: String {
-        let base = Translations.render(config.message, vendorCount: vendorCount)
-        let purposeLine = Layer1Disclosure.line(
-            names: gvlNames,
-            useStack: true,
-            purposesLabel: config.purposesLabel,
-            specialFeaturesLabel: config.specialFeaturesLabel
-        )
-        return purposeLine.isEmpty ? base : base + " " + purposeLine
-    }
+    /// The layer-1 disclosure with the live vendor count filled in.
+    private var message: String { Translations.render(config.message, vendorCount: vendorCount) }
+
+    /// The Purposes / Special Features named exactly as the GVL names them, for
+    /// the purposes box. `useStack: true` — purpose 1 + Stack 42, which covers
+    /// purposes 2–11 exactly; ten separate names would push the buttons off a
+    /// 10-foot screen. See ``Layer1Disclosure``.
+    private var purposeItems: Layer1Disclosure.Items { Layer1Disclosure.items(names: gvlNames, useStack: true) }
     private var vendorsLabel: String { Translations.render(config.vendorsText, vendorCount: vendorCount) }
 
     public var body: some View {
@@ -76,14 +67,22 @@ public struct CookiePandaBannerView: View {
                     Text(config.title)
                         .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(ink)
-                    // The full TCF v2.2 layer-1 disclosure (Stack form, so it
-                    // fits without scrolling — see `message`).
+                    // The full TCF v2.2 layer-1 disclosure, then the purposes as
+                    // a list (Stack form, so it fits without scrolling).
                     Text(message)
                         .font(.system(size: 22))
                         .lineSpacing(7)
                         .foregroundStyle(ink.opacity(0.72))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 16)
+                    Layer1PurposesBox(
+                        items: purposeItems,
+                        purposesLabel: config.purposesLabel,
+                        specialFeaturesLabel: config.specialFeaturesLabel,
+                        ink: ink,
+                        style: .tv
+                    )
+                    .padding(.top, 20)
 
                     // One row: Accept / Reject / Manage, then the vendor link
                     // (TCF v2.2 #6 — a real Button, so it takes remote focus).
@@ -132,7 +131,7 @@ public struct CookiePandaBannerView: View {
             Button(config.rejectText, action: onRejectAll)
                 .buttonStyle(TVConsentButtonStyle(config: config))
         }
-        Button("Manage options", action: onManage)
+        Button(config.settingsText, action: onManage)
             .buttonStyle(TVConsentButtonStyle(config: config))
     }
 
