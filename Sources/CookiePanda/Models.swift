@@ -33,6 +33,65 @@ public enum BannerLayout: String, Codable, Sendable {
     case corner
 }
 
+/// `behavior.tv_layout`: where the 10-foot banner sits. Anything unknown is the card.
+public enum TvLayout: String, Codable, Sendable, CaseIterable {
+    /// Centered card over the dimmed app (design "B", the default).
+    case card
+    /// Docked to the bottom edge, full width; the buttons stacked on the right.
+    case panel
+    /// Down the right side, full height; the QR code at the bottom.
+    case drawer
+    /// A slim strip along the bottom. Never with TCF: see ``resolved(tcfApplies:)``.
+    case bar
+    /// The whole screen, in the banner's background color.
+    case full
+
+    /// Parses `behavior.tv_layout`; a missing or unknown value is `.card`.
+    public init(setting value: Any?) {
+        self = (value as? String).flatMap(TvLayout.init(rawValue:)) ?? .card
+    }
+
+    /// The layout actually drawn. The bar has no room for the full TCF layer-1
+    /// notice and the purposes box, so under TCF it is shown as the panel.
+    public func resolved(tcfApplies: Bool) -> TvLayout {
+        tcfApplies && self == .bar ? .panel : self
+    }
+
+    /// Panel and drawer stack the buttons in a column (Up/Down move the focus).
+    var stacksButtons: Bool { self == .panel || self == .drawer }
+}
+
+/// `behavior.button_shape`: the button corners; the card, purposes box, QR code
+/// and layer-2 rows follow it. Anything unknown is the pill.
+public enum ButtonShape: String, Codable, Sendable, CaseIterable {
+    case pill
+    case rounded
+    case square
+
+    /// Parses `behavior.button_shape`; a missing or unknown value is `.pill`.
+    public init(setting value: Any?) {
+        self = (value as? String).flatMap(ButtonShape.init(rawValue:)) ?? .pill
+    }
+
+    /// Corner radii in points (1080p pixels on tvOS), the same table as every TV SDK.
+    public struct Radii: Equatable, Sendable {
+        /// `nil` = fully round (half the button height).
+        public let button: CGFloat?
+        public let card: CGFloat
+        public let purposesBox: CGFloat
+        public let qr: CGFloat
+        public let row: CGFloat
+    }
+
+    public var radii: Radii {
+        switch self {
+        case .pill:    return Radii(button: nil, card: 28, purposesBox: 16, qr: 10, row: 12)
+        case .rounded: return Radii(button: 10, card: 16, purposesBox: 12, qr: 8, row: 10)
+        case .square:  return Radii(button: 0, card: 4, purposesBox: 2, qr: 0, row: 0)
+        }
+    }
+}
+
 /// All visual + behavioural settings used to render the banner.
 public struct BannerConfig: Codable, Equatable, Sendable {
     public var title: String
@@ -68,6 +127,11 @@ public struct BannerConfig: Codable, Equatable, Sendable {
     public var textColor: ColorRGB
     public var textDarkColor: ColorRGB
 
+    /// `behavior.tv_layout` (already resolved for TCF by the SDK: bar → panel).
+    public var tvLayout: TvLayout
+    /// `behavior.button_shape`.
+    public var buttonShape: ButtonShape
+
     public init(
         title: String = "We use cookies",
         // TCF v2.2 layer-1 disclosure — see Translations.defaults["en"].
@@ -91,7 +155,9 @@ public struct BannerConfig: Codable, Equatable, Sendable {
         backgroundColor: ColorRGB = .init(r: 255, g: 255, b: 255),
         backgroundDarkColor: ColorRGB = .init(r: 21, g: 23, b: 28),
         textColor: ColorRGB = .init(r: 10, g: 10, b: 12),
-        textDarkColor: ColorRGB = .init(r: 250, g: 250, b: 250)
+        textDarkColor: ColorRGB = .init(r: 250, g: 250, b: 250),
+        tvLayout: TvLayout = .card,
+        buttonShape: ButtonShape = .pill
     ) {
         self.title = title
         self.message = message
@@ -115,6 +181,8 @@ public struct BannerConfig: Codable, Equatable, Sendable {
         self.backgroundDarkColor = backgroundDarkColor
         self.textColor = textColor
         self.textDarkColor = textDarkColor
+        self.tvLayout = tvLayout
+        self.buttonShape = buttonShape
     }
 }
 

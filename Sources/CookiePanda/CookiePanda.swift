@@ -331,6 +331,9 @@ struct CookiePandaContainer<Child: View>: View {
             if tcfApplies && k == "message" && !v.contains("{vendors}") { continue }
             apply(&b, key: k, value: v)
         }
+        // The bar has no room for the TCF notice and the purposes box: under
+        // TCF it is drawn as the bottom panel (same rule as every TV SDK).
+        b.tvLayout = b.tvLayout.resolved(tcfApplies: tcfApplies)
         banner = b
 
         // Disclose the full vendor + ad-partner sets in TCF jurisdictions.

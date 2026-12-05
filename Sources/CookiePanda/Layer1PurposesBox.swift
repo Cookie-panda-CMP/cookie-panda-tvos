@@ -10,6 +10,13 @@ struct Layer1PurposesBox: View {
         /// 1080p points on tvOS.
         static let tv = Style(pad: 24, radius: 16, cap: 15, item: 20, itemSpacing: 5, sf: 18, gap: 8)
         static let phone = Style(pad: 14, radius: 12, cap: 11, item: 13, itemSpacing: 3, sf: 12, gap: 6)
+
+        /// The same style with the corner radius of `behavior.button_shape` and,
+        /// for the TV layouts that need it, another item size (the special
+        /// features line keeps its size, as on every TV SDK).
+        func with(radius: CGFloat, item: CGFloat? = nil) -> Style {
+            Style(pad: pad, radius: radius, cap: cap, item: item ?? self.item, itemSpacing: itemSpacing, sf: sf, gap: gap)
+        }
     }
 
     let items: Layer1Disclosure.Items

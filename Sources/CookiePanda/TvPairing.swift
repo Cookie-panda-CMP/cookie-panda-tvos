@@ -230,37 +230,98 @@ public struct TvQrTexts: Equatable, Sendable {
 
 /// The QR panel beside the layer-1 buttons: title, image, hint and the code.
 struct TvQrPanel: View {
+    /// Sizes in points (1080p px). `card` is design "B"; panel and full are the
+    /// other `behavior.tv_layout`s that keep the QR code in a column.
+    struct Metrics {
+        let title: CGFloat, qr: CGFloat, hint: CGFloat, code: CGFloat, width: CGFloat, spacing: CGFloat
+        static let card = Metrics(title: 24, qr: 200, hint: 18, code: 36, width: 296, spacing: 20)
+        static let panel = Metrics(title: 22, qr: 170, hint: 17, code: 30, width: 288, spacing: 14)
+        static let full = Metrics(title: 28, qr: 240, hint: 20, code: 42, width: 400, spacing: 24)
+    }
+
     let pair: TvPairInfo
     let image: Image?
     let texts: TvQrTexts
     let color: Color
+    var metrics: Metrics = .card
+    /// Corner radius of the white QR tile (`behavior.button_shape`).
+    var qrRadius: CGFloat = 10
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: metrics.spacing) {
             Text(texts.qrTitle)
-                .font(.system(size: 24, weight: .bold))
+                .font(.system(size: metrics.title, weight: .bold))
                 .foregroundStyle(color)
                 .multilineTextAlignment(.center)
-            ZStack {
-                RoundedRectangle(cornerRadius: 10).fill(Color.white)
-                if let image {
-                    image.interpolation(.none).resizable().scaledToFit().padding(4)
-                }
-            }
-            .frame(width: 200, height: 200)
+            TvQrTile(image: image, size: metrics.qr, radius: qrRadius)
             Text(texts.qrHint.replacingOccurrences(of: "{url}", with: pair.entryUrl))
-                .font(.system(size: 18))
+                .font(.system(size: metrics.hint))
                 .lineSpacing(4)
                 .foregroundStyle(color.opacity(0.7))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Text(pair.displayCode)
-                .font(.system(size: 36, weight: .bold, design: .monospaced))
-                .kerning(3)
+                .font(.system(size: metrics.code, weight: .bold, design: .monospaced))
+                .kerning(metrics.code / 12)
                 .foregroundStyle(color)
-                .padding(.top, -12)
+                .padding(.top, -metrics.code / 3)
         }
-        .frame(width: 296)
+        .frame(width: metrics.width)
+    }
+}
+
+/// The QR code beside its text, for the drawer (QR 112) and the bar (QR 100).
+struct TvQrRow: View {
+    struct Metrics {
+        let title: CGFloat, qr: CGFloat, hint: CGFloat, code: CGFloat, gap: CGFloat
+        static let drawer = Metrics(title: 20, qr: 112, hint: 17, code: 24, gap: 22)
+        static let bar = Metrics(title: 17, qr: 100, hint: 15, code: 22, gap: 20)
+    }
+
+    let pair: TvPairInfo
+    let image: Image?
+    let texts: TvQrTexts
+    let color: Color
+    let metrics: Metrics
+    var qrRadius: CGFloat = 10
+
+    var body: some View {
+        HStack(alignment: .center, spacing: metrics.gap) {
+            TvQrTile(image: image, size: metrics.qr, radius: qrRadius)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(texts.qrTitle)
+                    .font(.system(size: metrics.title, weight: .bold))
+                    .foregroundStyle(color)
+                Text(texts.qrHint.replacingOccurrences(of: "{url}", with: pair.entryUrl))
+                    .font(.system(size: metrics.hint))
+                    .lineSpacing(2)
+                    .foregroundStyle(color.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(pair.displayCode)
+                    .font(.system(size: metrics.code, weight: .bold, design: .monospaced))
+                    .kerning(metrics.code / 12)
+                    .foregroundStyle(color)
+                    .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The white tile the QR image sits on.
+struct TvQrTile: View {
+    let image: Image?
+    let size: CGFloat
+    let radius: CGFloat
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: radius).fill(Color.white)
+            if let image {
+                image.interpolation(.none).resizable().scaledToFit().padding(size * 0.02)
+            }
+        }
+        .frame(width: size, height: size)
     }
 }
 
@@ -293,7 +354,7 @@ struct TvWaitingView: View {
             }
             .padding(52)
             .frame(width: 800)
-            .background(RoundedRectangle(cornerRadius: 28).fill(config.backgroundColor.swiftUIColor))
+            .background(RoundedRectangle(cornerRadius: config.buttonShape.radii.card).fill(config.backgroundColor.swiftUIColor))
         }
         #if os(tvOS)
         .onExitCommand(perform: onBack)

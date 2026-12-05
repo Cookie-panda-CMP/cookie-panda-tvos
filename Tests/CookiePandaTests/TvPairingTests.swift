@@ -57,11 +57,21 @@ final class TvPairingTests: XCTestCase {
         var config = BannerConfig()
         config.message = Translations.forLocale("en")["message"] ?? config.message
         let texts = TvQrTexts.forLanguage("en")
-        let views: [(String, AnyView)] = [
+        var views: [(String, AnyView)] = [
             ("tvos-1-banner", AnyView(CookiePandaBannerView(config: config, vendorCount: 12, onAcceptAll: {}, onRejectAll: {}, qr: info, qrImage: qr, qrTexts: texts))),
             ("tvos-2-waiting", AnyView(TvWaitingView(config: config, texts: texts, onBack: {}))),
             ("tvos-3-toast", AnyView(ZStack { Color.gray; TvSavedToast(texts: texts) })),
         ]
+        // behavior.tv_layout × behavior.button_shape.
+        for (layout, shape) in [(TvLayout.panel, ButtonShape.rounded), (.drawer, .square), (.bar, .rounded), (.full, .pill), (.card, .square)] {
+            var c = config
+            c.tvLayout = layout
+            c.buttonShape = shape
+            var banner = CookiePandaBannerView(config: c, vendorCount: 12, onAcceptAll: {}, onRejectAll: {},
+                                               onShowVendors: {}, qr: info, qrImage: qr, qrTexts: texts)
+            banner.previewFocusAccept = true
+            views.append(("tvos-layout-\(layout.rawValue)-\(shape.rawValue)", AnyView(ZStack { Color.gray; banner })))
+        }
         for (name, view) in views {
             let r = ImageRenderer(content: view.frame(width: 1920, height: 1080))
             r.scale = 1

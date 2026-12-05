@@ -399,7 +399,8 @@ public actor CookiePandaAPI {
         _ = try await session.data(for: req)
     }
 
-    private func decodeConfig(from data: Data) throws -> RemoteConfig {
+    /// Pure (no actor state), so tests can call it directly.
+    nonisolated func decodeConfig(from data: Data) throws -> RemoteConfig {
         guard let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw CookiePandaAPIError.decoding
         }
@@ -436,7 +437,11 @@ public actor CookiePandaAPI {
             backgroundColor:     .hex(colors["background"] as? String,      fallback: .init(r: 255, g: 255, b: 255)),
             backgroundDarkColor: .hex(colors["background_dark"] as? String, fallback: mono),
             textColor:           .hex(colors["text"] as? String,            fallback: .init(r: 10, g: 10, b: 12)),
-            textDarkColor:       .hex(colors["text_dark"] as? String,       fallback: .init(r: 250, g: 250, b: 250))
+            textDarkColor:       .hex(colors["text_dark"] as? String,       fallback: .init(r: 250, g: 250, b: 250)),
+            // Where the TV banner sits and its button corners; unknown → card / pill.
+            // The SDK turns bar into panel under TCF (CookiePanda.swift).
+            tvLayout: TvLayout(setting: behavior["tv_layout"]),
+            buttonShape: ButtonShape(setting: behavior["button_shape"])
         )
 
         var translations: [String: [String: String]] = [:]
