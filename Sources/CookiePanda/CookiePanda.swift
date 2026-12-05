@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.4.7"
+    public static let version = "0.4.8"
 }
 
 /// Public re-show entry point (TCF v2.2 policy checks #31/#32 — withdrawal must
@@ -38,7 +38,7 @@ public struct ResurfaceControl: View {
             Spacer()
             HStack {
                 Button(config.privacyChoicesText, action: action)
-                    .buttonStyle(TVConsentButtonStyle(config: config))
+                    .buttonStyle(TVConsentButtonStyle(config: config, onDark: true))
                 Spacer()
             }
         }

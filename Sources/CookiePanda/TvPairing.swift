@@ -236,29 +236,31 @@ struct TvQrPanel: View {
     let color: Color
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 20) {
             Text(texts.qrTitle)
-                .font(.system(size: 28, weight: .bold))
+                .font(.system(size: 24, weight: .bold))
                 .foregroundStyle(color)
                 .multilineTextAlignment(.center)
             ZStack {
-                RoundedRectangle(cornerRadius: 16).fill(Color.white)
+                RoundedRectangle(cornerRadius: 10).fill(Color.white)
                 if let image {
-                    image.interpolation(.none).resizable().scaledToFit().padding(6)
+                    image.interpolation(.none).resizable().scaledToFit().padding(4)
                 }
             }
-            .frame(width: 260, height: 260)
+            .frame(width: 200, height: 200)
             Text(texts.qrHint.replacingOccurrences(of: "{url}", with: pair.entryUrl))
-                .font(.system(size: 20))
+                .font(.system(size: 18))
+                .lineSpacing(4)
                 .foregroundStyle(color.opacity(0.7))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Text(pair.displayCode)
-                .font(.system(size: 40, weight: .bold, design: .monospaced))
-                .kerning(4)
+                .font(.system(size: 36, weight: .bold, design: .monospaced))
+                .kerning(3)
                 .foregroundStyle(color)
+                .padding(.top, -12)
         }
-        .frame(width: 340)
+        .frame(width: 296)
     }
 }
 
@@ -270,31 +272,35 @@ struct TvWaitingView: View {
     let onBack: () -> Void
 
     var body: some View {
+        // The banner's card language (design "B"): a white card over the app.
         ZStack {
-            config.backgroundDarkColor.swiftUIColor.ignoresSafeArea()
-            VStack(spacing: 24) {
-                ProgressView().scaleEffect(1.6).padding(.bottom, 12)
+            Color.black.opacity(0.65).ignoresSafeArea()
+            VStack(spacing: 16) {
+                ProgressView().tint(ink).padding(.bottom, 4)
                 Text(texts.waitTitle)
-                    .font(.system(size: 48, weight: .bold))
-                    .foregroundStyle(light)
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundStyle(ink)
                     .multilineTextAlignment(.center)
                 Text(texts.waitText)
-                    .font(.system(size: 26))
-                    .foregroundStyle(light.opacity(0.7))
+                    .font(.system(size: 22))
+                    .lineSpacing(6)
+                    .foregroundStyle(ink.opacity(0.72))
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 900)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button(texts.waitBack, action: onBack)
                     .buttonStyle(TVConsentButtonStyle(config: config))
-                    .padding(.top, 24)
+                    .padding(.top, 20)
             }
-            .padding(80)
+            .padding(52)
+            .frame(width: 800)
+            .background(RoundedRectangle(cornerRadius: 28).fill(config.backgroundColor.swiftUIColor))
         }
         #if os(tvOS)
         .onExitCommand(perform: onBack)
         #endif
     }
 
-    private var light: Color { config.textDarkColor.swiftUIColor }
+    private var ink: Color { config.textColor.swiftUIColor }
 }
 
 /// "Choices saved" — a non-focusable toast, top trailing, after the phone decided.
@@ -305,27 +311,27 @@ struct TvSavedToast: View {
         VStack {
             HStack {
                 Spacer()
-                HStack(spacing: 20) {
+                HStack(spacing: 18) {
                     ZStack {
-                        Circle().fill(Color(red: 0.13, green: 0.63, blue: 0.42)).frame(width: 52, height: 52)
-                        Image(systemName: "checkmark").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
+                        Circle().fill(Color(red: 0.13, green: 0.63, blue: 0.42)).frame(width: 40, height: 40)
+                        Image(systemName: "checkmark").font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(texts.doneTitle).font(.system(size: 28, weight: .bold)).foregroundStyle(.white)
+                        Text(texts.doneTitle).font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
                         Text(texts.doneText.replacingOccurrences(of: "{privacy}", with: texts.privacyText))
-                            .font(.system(size: 22))
+                            .font(.system(size: 18))
                             .foregroundStyle(.white.opacity(0.75))
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .frame(maxWidth: 560, alignment: .leading)
+                    .frame(maxWidth: 480, alignment: .leading)
                 }
-                .padding(.horizontal, 32)
-                .padding(.vertical, 26)
-                .background(RoundedRectangle(cornerRadius: 24).fill(Color(red: 0.08, green: 0.09, blue: 0.11).opacity(0.95)))
+                .padding(.horizontal, 28)
+                .padding(.vertical, 22)
+                .background(RoundedRectangle(cornerRadius: 20).fill(Color(red: 0.08, green: 0.09, blue: 0.11).opacity(0.95)))
             }
             Spacer()
         }
-        .padding(60)
+        .padding(48)
         .allowsHitTesting(false)
     }
 }

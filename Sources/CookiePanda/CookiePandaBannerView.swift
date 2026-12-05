@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// tvOS consent banner — a full-screen 10-foot layout (the validated Cookie
-/// Panda monochrome design): dark surface, brand mark + title + message on the
-/// left, large remote-navigable buttons. Focused button fills (focus_style
-/// "fill"); unfocused buttons are outlined.
+/// tvOS consent banner — design "B" (approved 12/05/2026), the same card as
+/// the Roku and Android TV banners: a dimmed backdrop over the app, a centered
+/// white card with the title (28pt), the layer-1 disclosure (22pt), one row of
+/// 52pt pill buttons (Accept / Reject / Manage) with the vendor link flush
+/// right, and "Choose on your phone" beside it behind a hairline. tvOS points
+/// are 1080p pixels, so these are the Roku sizes one-to-one.
+/// Focused buttons fill; unfocused ones are outlined.
 public struct CookiePandaBannerView: View {
     let config: BannerConfig
     /// Disclosed GVL vendor count, interpolated into the layer-1 disclosure and
@@ -66,109 +69,117 @@ public struct CookiePandaBannerView: View {
 
     public var body: some View {
         ZStack {
-            config.backgroundDarkColor.swiftUIColor.ignoresSafeArea()
+            Color.black.opacity(0.65).ignoresSafeArea()
 
-            VStack(alignment: .leading, spacing: 0) {
-                // Cookie Panda brand mark — server-controlled; hidden only for a
-                // paid, branding-removed tenant.
-                if config.showPoweredBy {
-                    HStack(spacing: 14) {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(light)
-                            .frame(width: 36, height: 36)
-                            .overlay(Image(systemName: "circle.grid.2x2.fill").font(.system(size: 18)).foregroundStyle(dark))
-                        Text("Cookie Panda").font(.system(size: 22)).foregroundStyle(light.opacity(0.85))
-                    }
-                }
-
-                Spacer()
-
-                HStack(alignment: .center, spacing: 80) {
+            HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 14) {
                     Text(config.title)
-                        .font(.system(size: 48, weight: .bold))
-                        .foregroundStyle(light)
-                    // The full TCF v2.2 layer-1 disclosure. Sized for the
-                    // 10-foot UI, so it gets more width than the title block.
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundStyle(ink)
+                    // The full TCF v2.2 layer-1 disclosure (Stack form, so it
+                    // fits without scrolling — see `message`).
                     Text(message)
-                        .font(.system(size: 24))
-                        .foregroundStyle(light.opacity(0.7))
+                        .font(.system(size: 22))
+                        .lineSpacing(7)
+                        .foregroundStyle(ink.opacity(0.72))
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: 1300, alignment: .leading)
+                        .padding(.top, 16)
 
-                HStack(spacing: 24) {
-                    Button(config.acceptText, action: onAcceptAll)
-                        .buttonStyle(TVConsentButtonStyle(config: config))
-                    if config.showReject {
-                        Button(config.rejectText, action: onRejectAll)
-                            .buttonStyle(TVConsentButtonStyle(config: config))
+                    // One row: Accept / Reject / Manage, then the vendor link
+                    // (TCF v2.2 #6 — a real Button, so it takes remote focus).
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) {
+                            actionButtons
+                            Spacer(minLength: 24)
+                            vendorLink
+                        }
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack(spacing: 14) { actionButtons }
+                            vendorLink
+                        }
                     }
-                    Button("Manage options", action: onManage)
-                        .buttonStyle(TVConsentButtonStyle(config: config))
-                    // TCF v2.2 policy check #6 — a direct route from layer 1 to
-                    // the vendor list. A real Button, so it takes remote focus.
-                    if let onShowVendors {
-                        Button(vendorsLabel, action: onShowVendors)
-                            .buttonStyle(TVConsentButtonStyle(config: config))
+                    .padding(.top, 28)
+
+                    if config.showPoweredBy {
+                        Text("Powered by Cookie Panda")
+                            .font(.system(size: 16))
+                            .foregroundStyle(ink.opacity(0.4))
+                            .padding(.top, 22)
                     }
                 }
-                .padding(.top, 36)
-                }
+                .padding(.leading, 60)
+                .padding(.trailing, 48)
+                .padding(.vertical, 44)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
                 if let qr, let qrTexts {
-                    TvQrPanel(pair: qr, image: qrImage, texts: qrTexts, color: light)
+                    Rectangle().fill(ink.opacity(0.07)).frame(width: 2)
+                    TvQrPanel(pair: qr, image: qrImage, texts: qrTexts, color: ink)
+                        .padding(32)
+                        .frame(width: 360)
                 }
-                }
-
-                Spacer()
-
-                HStack(spacing: 8) {
-                    Spacer()
-                    Image(systemName: "av.remote").font(.system(size: 22))
-                    Text("Navigate with your remote").font(.system(size: 22))
-                }
-                .foregroundStyle(light.opacity(0.45))
             }
-            .padding(80)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: qr != nil && qrTexts != nil ? 1480 : 1120)
+            .background(RoundedRectangle(cornerRadius: 28).fill(surface))
         }
     }
 
-    private var light: Color { config.textDarkColor.swiftUIColor }
-    private var dark: Color { config.backgroundDarkColor.swiftUIColor }
+    @ViewBuilder private var actionButtons: some View {
+        Button(config.acceptText, action: onAcceptAll)
+            .buttonStyle(TVConsentButtonStyle(config: config))
+        if config.showReject {
+            Button(config.rejectText, action: onRejectAll)
+                .buttonStyle(TVConsentButtonStyle(config: config))
+        }
+        Button("Manage options", action: onManage)
+            .buttonStyle(TVConsentButtonStyle(config: config))
+    }
+
+    @ViewBuilder private var vendorLink: some View {
+        if let onShowVendors {
+            Button(vendorsLabel + "  ›", action: onShowVendors)
+                .buttonStyle(TVConsentButtonStyle(config: config, link: true))
+        }
+    }
+
+    private var ink: Color { config.textColor.swiftUIColor }
+    private var surface: Color { config.backgroundColor.swiftUIColor }
 }
 
 /// Focus-fill button style for the 10-foot UI.
 struct TVConsentButtonStyle: ButtonStyle {
     let config: BannerConfig
+    /// A quiet text link that takes the filled pill only when focused.
+    var link: Bool = false
+    /// Light text on a dark surface (Customize) instead of the light card.
+    var onDark: Bool = false
     func makeBody(configuration: Configuration) -> some View {
-        TVConsentButtonLabel(config: config, configuration: configuration)
+        TVConsentButtonLabel(config: config, link: link, onDark: onDark, configuration: configuration)
     }
 }
 
 private struct TVConsentButtonLabel: View {
     let config: BannerConfig
+    let link: Bool
+    let onDark: Bool
     let configuration: ButtonStyle.Configuration
     @Environment(\.isFocused) private var isFocused
 
-    private var light: Color { config.textDarkColor.swiftUIColor }
-    private var dark: Color { config.backgroundDarkColor.swiftUIColor }
+    private var ink: Color { onDark ? config.textDarkColor.swiftUIColor : config.textColor.swiftUIColor }
+    private var fill: Color { onDark ? config.textDarkColor.swiftUIColor : config.primaryColor.swiftUIColor }
+    private var onFill: Color { onDark ? config.backgroundDarkColor.swiftUIColor : config.primaryTextColor.swiftUIColor }
 
     var body: some View {
         configuration.label
-            .font(.system(size: 28, weight: .semibold))
-            .padding(.horizontal, 44)
-            .padding(.vertical, 22)
-            .foregroundStyle(isFocused ? dark : light)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(isFocused ? light : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(isFocused ? Color.clear : light.opacity(0.3), lineWidth: 1.5)
-            )
-            .scaleEffect(isFocused ? 1.06 : 1)
+            .font(.system(size: link ? 21 : 22, weight: .medium))
+            .lineLimit(1)
+            .padding(.horizontal, link ? 20 : 28)
+            .frame(minWidth: link ? 0 : 180, minHeight: 52)
+            .foregroundStyle(isFocused ? onFill : ink)
+            .background(Capsule().fill(isFocused ? fill : Color.clear))
+            .overlay(Capsule().stroke(isFocused || link ? Color.clear : ink.opacity(onDark ? 0.3 : 1), lineWidth: 2))
+            .scaleEffect(isFocused ? 1.04 : 1)
             .animation(.easeOut(duration: 0.12), value: isFocused)
     }
 }
