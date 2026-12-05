@@ -9,17 +9,17 @@ final class LayerOneDisclosureTests: XCTestCase {
     func testEnglishMessageCoversAllSevenDisclosures() {
         let m = en["message"]!
         // 1. storage of / access to information on the device, with examples
-        XCTAssertTrue(m.contains("store and/or access information on your device"))
+        XCTAssertTrue(m.contains("store and access information on your device"))
         XCTAssertTrue(m.contains("cookies"))
         XCTAssertTrue(m.contains("device identifiers"))
         XCTAssertTrue(m.contains("IP address"))
         // 2. personal data processed by publisher AND third parties
         XCTAssertTrue(m.contains("We and our"))
-        XCTAssertTrue(m.contains("third-party vendors"))
+        XCTAssertTrue(m.contains("partners"))
         XCTAssertTrue(m.contains("process personal data"))
         // 3. an example of that personal data
         XCTAssertTrue(m.contains("browsing data"))
-        XCTAssertTrue(m.contains("unique identifiers"))
+        XCTAssertTrue(m.contains("for the purposes below"))
         // 4. purposes — named in the GVL's own words by the generated line the
         //    banner appends (Layer1Disclosure), not paraphrased in the message.
         let purposes = Layer1Disclosure.line(names: GvlNames(), useStack: false,
@@ -30,7 +30,7 @@ final class LayerOneDisclosureTests: XCTestCase {
         XCTAssertTrue(m.contains("applies to this app only"))
         // 6. withdrawal right + how
         XCTAssertTrue(m.contains("withdraw"))
-        XCTAssertTrue(m.contains("as easily as you gave it"))
+        XCTAssertTrue(m.contains("change or withdraw it anytime"))
         XCTAssertTrue(m.contains("Privacy choices"))
         // 7. vendor count placeholder (substituted at render time)
         XCTAssertTrue(m.contains("{vendors}"))
@@ -53,7 +53,7 @@ final class LayerOneDisclosureTests: XCTestCase {
 
     func testRenderSubstitutesTheLiveVendorCount() {
         let out = Translations.render(en["message"]!, vendorCount: 12)
-        XCTAssertTrue(out.contains("our 12 third-party vendors"))
+        XCTAssertTrue(out.contains("our 12 partners"))
         XCTAssertFalse(out.contains("{vendors}"))
         XCTAssertFalse(out.contains("[["))
         XCTAssertFalse(out.contains("]]"))
@@ -64,8 +64,8 @@ final class LayerOneDisclosureTests: XCTestCase {
     func testRenderDropsTheCountClauseWhenUnknown() {
         for unknown: Int? in [nil, 0] {
             let out = Translations.render(en["message"]!, vendorCount: unknown)
-            XCTAssertTrue(out.contains("We and our third-party vendors store"))
-            XCTAssertFalse(out.contains("0 third-party"))
+            XCTAssertTrue(out.contains("We and our partners store"))
+            XCTAssertFalse(out.contains("0 partners"))
             XCTAssertFalse(out.contains("{vendors}"))
             XCTAssertFalse(out.contains("[["))
         }
@@ -79,8 +79,8 @@ final class LayerOneDisclosureTests: XCTestCase {
 
     /// The layer-1 link label (policy check #6) uses the same interpolation.
     func testVendorLinkLabel() {
-        XCTAssertEqual(Translations.render(en["vendors_text"]!, vendorCount: 12), "See our 12 vendors")
-        XCTAssertEqual(Translations.render(en["vendors_text"]!, vendorCount: nil), "See our vendors")
+        XCTAssertEqual(Translations.render(en["vendors_text"]!, vendorCount: 12), "See our 12 partners")
+        XCTAssertEqual(Translations.render(en["vendors_text"]!, vendorCount: nil), "See our partners")
     }
 
     /// Checks #18/#22/#23/#26 — the explicit consent-only statement.

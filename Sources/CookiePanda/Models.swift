@@ -76,7 +76,7 @@ public struct BannerConfig: Codable, Equatable, Sendable {
         rejectText: String = "Reject all",
         settingsText: String = "Customize",
         saveText: String = "Save preferences",
-        vendorsText: String = "See our [[{vendors} ]]vendors",
+        vendorsText: String = "See our [[{vendors} ]]partners",
         privacyChoicesText: String = "Privacy choices",
         purposesLabel: String = "Purposes",
         specialFeaturesLabel: String = "Special features",
