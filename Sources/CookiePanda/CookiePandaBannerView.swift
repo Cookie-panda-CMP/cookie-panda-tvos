@@ -16,6 +16,10 @@ public struct CookiePandaBannerView: View {
     let onManage: () -> Void
     /// Direct, remote-focusable tap-through to the vendor list (TCF v2.2 #6).
     let onShowVendors: (() -> Void)?
+    /// "Choose on your phone": the pairing code, its QR image and the labels.
+    let qr: TvPairInfo?
+    let qrImage: Image?
+    let qrTexts: TvQrTexts?
 
     public init(
         config: BannerConfig,
@@ -24,8 +28,14 @@ public struct CookiePandaBannerView: View {
         onAcceptAll: @escaping () -> Void,
         onRejectAll: @escaping () -> Void,
         onManage: @escaping () -> Void = {},
-        onShowVendors: (() -> Void)? = nil
+        onShowVendors: (() -> Void)? = nil,
+        qr: TvPairInfo? = nil,
+        qrImage: Image? = nil,
+        qrTexts: TvQrTexts? = nil
     ) {
+        self.qr = qr
+        self.qrImage = qrImage
+        self.qrTexts = qrTexts
         self.config = config
         self.vendorCount = vendorCount
         self.gvlNames = gvlNames
@@ -73,6 +83,8 @@ public struct CookiePandaBannerView: View {
 
                 Spacer()
 
+                HStack(alignment: .center, spacing: 80) {
+                VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(config.title)
                         .font(.system(size: 48, weight: .bold))
@@ -103,6 +115,11 @@ public struct CookiePandaBannerView: View {
                     }
                 }
                 .padding(.top, 36)
+                }
+                if let qr, let qrTexts {
+                    TvQrPanel(pair: qr, image: qrImage, texts: qrTexts, color: light)
+                }
+                }
 
                 Spacer()
 

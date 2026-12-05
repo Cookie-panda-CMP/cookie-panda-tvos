@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.4.6"
+    public static let version = "0.4.7"
 }
 
 /// Public re-show entry point (TCF v2.2 policy checks #31/#32 — withdrawal must
@@ -166,6 +166,18 @@ struct CookiePandaContainer<Child: View>: View {
     /// A decision exists → the resurface control may be shown (#31/#32).
     @State private var decided = false
     @State private var configLoaded = false
+    // "Choose on your phone" (behavior.tv_qr).
+    @State private var pair: TvPairInfo?
+    @State private var qrImage: Image?
+    @State private var phoneWaiting = false
+    @State private var backOnTV = false
+    @State private var savedToast = false
+
+    private var qrTexts: TvQrTexts {
+        var t = TvQrTexts.forLanguage(lang.lowercased())
+        t.privacyText = banner.privacyChoicesText
+        return t
+    }
 
     private var vendorIds: Set<Int> { Set(allVendors.map(\.id)) }
     /// nil while the GVL hasn't landed, so the copy omits the count clause
@@ -197,7 +209,10 @@ struct CookiePandaContainer<Child: View>: View {
     var body: some View {
         ZStack {
             child
-            if ready && showBanner {
+            if ready && showBanner && phoneWaiting && !showCustomize {
+                TvWaitingView(config: banner, texts: qrTexts) { phoneWaiting = false; backOnTV = true }
+                    .transition(.opacity)
+            } else if ready && showBanner {
                 CookiePandaBannerView(
                     config: banner,
                     vendorCount: vendorCount,
@@ -208,7 +223,10 @@ struct CookiePandaContainer<Child: View>: View {
                     onRejectAll: { Task { await commit(.rejectAll) } },
                     onManage: { openVendorList = false; showCustomize = true },
                     // TCF v2.2 #6 — direct route to the vendor list.
-                    onShowVendors: allVendors.isEmpty ? nil : { openVendorList = true; showCustomize = true }
+                    onShowVendors: allVendors.isEmpty ? nil : { openVendorList = true; showCustomize = true },
+                    qr: pair,
+                    qrImage: qrImage,
+                    qrTexts: pair == nil ? nil : qrTexts
                 )
                 .transition(.opacity)
                 .fullScreenCover(isPresented: $showCustomize) {
@@ -239,8 +257,13 @@ struct CookiePandaContainer<Child: View>: View {
                 ResurfaceControl(config: banner) { Task { await reopen() } }
                     .transition(.opacity)
             }
+            if savedToast {
+                TvSavedToast(texts: qrTexts).transition(.opacity)
+            }
         }
         .task { await bootstrap() }
+        // While the banner is up, keep a pairing code on screen and poll it.
+        .task(id: ready && showBanner) { await runPairing() }
         // Host-app settings entry: CookiePandaPreferences.open().
         .onReceive(NotificationCenter.default.publisher(for: CookiePandaPreferences.openNotification)) { _ in
             Task { await reopen() }
@@ -358,8 +381,67 @@ struct CookiePandaContainer<Child: View>: View {
         }
     }
 
-    private func commit(_ selection: TcfSelection) async {
-        let categories = selection.categories
+    /// Ten-minute codes renew, for an hour at most. Cancelled (by `.task(id:)`)
+    /// as soon as the banner closes.
+    private func runPairing() async {
+        pair = nil; qrImage = nil; phoneWaiting = false; backOnTV = false
+        guard ready, showBanner, remote?.tvQr != false else { return }
+        let api = CookiePandaAPI(baseUrl: apiBaseUrl)
+        let subject = CookiePandaStorage.getOrCreateSubjectId()
+        var renewals = 0
+        while !Task.isCancelled && renewals <= 6 {
+            // Edge unreachable: no panel; the remote still works.
+            guard let info = await api.createPair(token: token, deviceId: subject, locale: lang.lowercased()) else { return }
+            qrImage = tvQrImage(await api.fetchData(info.qrUrl))
+            pair = info
+            var expired = false
+            while !Task.isCancelled && !expired {
+                try? await Task.sleep(nanoseconds: UInt64(info.pollInterval) * 1_000_000_000)
+                if Task.isCancelled { return }
+                guard let st = await api.pairStatus(code: info.code, secret: info.secret) else { continue }
+                switch st.state {
+                case "done":
+                    pair = nil; phoneWaiting = false
+                    if let r = st.result { await applyFromPhone(r) }
+                    return
+                case "expired":
+                    expired = true
+                case "scanned":
+                    if !backOnTV && !showCustomize { withAnimation { phoneWaiting = true } }
+                default:
+                    break
+                }
+            }
+            renewals += 1
+            phoneWaiting = false; backOnTV = false
+        }
+        pair = nil; qrImage = nil
+    }
+
+    /// Apply what the viewer chose on their phone, exactly as a remote choice.
+    private func applyFromPhone(_ r: TvPairResult) async {
+        let c = r.categories
+        let all = c.analytics && c.advertising && c.preferences
+        let selection: TcfSelection
+        if remote?.tcfApplies == true, let s = r.selection {
+            selection = s
+        } else {
+            // Outside TCF the selection only feeds the categories; if the phone
+            // saw no TCF (another country), map its categories onto the TV's.
+            selection = all ? acceptAllSelection() : .rejectAll
+        }
+        showCustomize = false
+        await commit(selection, categoriesOverride: c)
+        withAnimation { savedToast = true }
+        // Its own task: the pairing task is cancelled as the banner closes.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            withAnimation { savedToast = false }
+        }
+    }
+
+    private func commit(_ selection: TcfSelection, categoriesOverride: ConsentCategories? = nil) async {
+        let categories = categoriesOverride ?? selection.categories
         let r = remote
         var tc = ""
         var ac = ""

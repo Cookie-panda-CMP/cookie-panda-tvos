@@ -28,6 +28,8 @@ public struct RemoteConfig: Sendable {
     /// PurposesLITransparency + VendorLegitimateInterest signals. Default false =
     /// consent-only (every LI bitfield empty).
     public let liMode: Bool
+    /// `behavior.tv_qr`: the banner shows the "Choose on your phone" QR code.
+    public var tvQr: Bool = true
 }
 
 /// GVL id → human-readable name maps, so the vendor disclosure reads as words
@@ -472,7 +474,8 @@ public actor CookiePandaAPI {
             gvlUrl: compliance["gvl_url"] as? String,
             // Top level, NOT under `compliance` — see /v1/config.
             vendorIds: Set(((raw["vendor_ids"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.intValue }),
-            liMode: (compliance["tcf_mode"] as? String) == "consent-li"
+            liMode: (compliance["tcf_mode"] as? String) == "consent-li",
+            tvQr: behavior["tv_qr"] as? Bool ?? true
         )
     }
 }
