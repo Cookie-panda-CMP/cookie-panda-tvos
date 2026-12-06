@@ -30,6 +30,9 @@ public struct RemoteConfig: Sendable {
     public let liMode: Bool
     /// `behavior.tv_qr`: the banner shows the "Choose on your phone" QR code.
     public var tvQr: Bool = true
+    /// Top-level `custom_ui_allowed`: the app may draw its own layer 1 (the
+    /// tenant has `custom_banner` and has not switched it off). Missing = false.
+    public var customUIAllowed: Bool = false
 }
 
 /// GVL id → human-readable name maps, so the vendor disclosure reads as words
@@ -480,7 +483,9 @@ public actor CookiePandaAPI {
             // Top level, NOT under `compliance` — see /v1/config.
             vendorIds: Set(((raw["vendor_ids"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.intValue }),
             liMode: (compliance["tcf_mode"] as? String) == "consent-li",
-            tvQr: behavior["tv_qr"] as? Bool ?? true
+            tvQr: behavior["tv_qr"] as? Bool ?? true,
+            // Top level. Missing or not a boolean → false (standard banner).
+            customUIAllowed: raw["custom_ui_allowed"] as? Bool ?? false
         )
     }
 }
