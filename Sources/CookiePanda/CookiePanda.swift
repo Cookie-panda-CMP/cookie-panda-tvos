@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.4.9"
+    public static let version = "0.4.10"
 }
 
 /// Public re-show entry point (TCF v2.2 policy checks #31/#32 — withdrawal must
@@ -274,6 +274,8 @@ struct CookiePandaContainer<Child: View>: View {
                             names: gvlNames,
                             withLI: liMode,
                             openVendorList: jumpToVendors,
+                            apiBaseUrl: apiBaseUrl,
+                            locale: lang.lowercased(),
                             onSave: { purposes, sf, vendors, purposeLI, vendorLI in
                                 showCustomize = false
                                 let hasAd = !purposes.isDisjoint(with: [2, 3, 4, 5, 6, 11])

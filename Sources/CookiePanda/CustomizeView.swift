@@ -13,6 +13,11 @@ import SwiftUI
 /// 1080p pixels. The tvOS focus engine moves the focus: Up/Down between the
 /// buttons and rows (the list scrolls with it), Left/Right inside a button
 /// row, OK switches a row or runs a button, Back (Menu) returns to layer 1.
+///
+/// Vendors are one row each (initials, name, a one-line summary, a "Legitimate
+/// interest" tag, "Details ›", the switch). OK on the row switches the vendor;
+/// Right moves to its "Details ›", which opens ``VendorDetailsView`` in place of
+/// this screen. Back there returns here with that vendor's row focused.
 public struct CustomizeView: View {
     let config: BannerConfig
     let vendors: [GvlVendor]
@@ -23,6 +28,10 @@ public struct CustomizeView: View {
     /// Land on the vendors section on appear — how the layer-1
     /// "See our N vendors" button lands here (TCF v2.2 policy check #6).
     let openVendorList: Bool
+    /// The edge, for the vendor details page's device storage list.
+    let apiBaseUrl: URL?
+    /// UI language: picks the vendor's privacy / legitimate-interest URLs.
+    let locale: String
     let onSave: (_ purposes: Set<Int>, _ specialFeatures: Set<Int>, _ vendors: Set<Int>,
                  _ purposeLI: Set<Int>, _ vendorLI: Set<Int>) -> Void
     let onAcceptAll: () -> Void
@@ -39,6 +48,10 @@ public struct CustomizeView: View {
     /// The first focus has been placed (or the viewer has moved it): stop
     /// pulling it to the vendors section.
     @State private var landed = false
+    /// The vendor whose details page is open (it replaces this screen).
+    @State private var detailVendor: GvlVendor?
+    /// Back from a details page: focus this vendor's row once it is focusable.
+    @State private var returnTo: Int?
 
     /// Every focusable control, so the screen can place the first focus and
     /// follow it (the last one scrolls the closing notes into view).
@@ -46,7 +59,7 @@ public struct CustomizeView: View {
         case acceptAll, save, liObject, liAllow
         case purpose(Int), purposeLI(Int), specialFeature(Int)
         case vendorsAll, vendorsNone, vendorLIObject, vendorLIAllow
-        case vendor(Int), vendorLI(Int)
+        case vendor(Int), vendorDetails(Int), vendorLI(Int)
     }
     @FocusState private var focus: Focus?
     @Namespace private var focusScope
@@ -57,6 +70,8 @@ public struct CustomizeView: View {
         names: GvlNames = GvlNames(),
         withLI: Bool = false,
         openVendorList: Bool = false,
+        apiBaseUrl: URL? = nil,
+        locale: String = "en",
         onSave: @escaping (Set<Int>, Set<Int>, Set<Int>, Set<Int>, Set<Int>) -> Void,
         onAcceptAll: @escaping () -> Void,
         onClose: @escaping () -> Void
@@ -66,6 +81,8 @@ public struct CustomizeView: View {
         self.names = names
         self.withLI = withLI
         self.openVendorList = openVendorList
+        self.apiBaseUrl = apiBaseUrl
+        self.locale = locale
         self.onSave = onSave
         self.onAcceptAll = onAcceptAll
         self.onClose = onClose
@@ -84,6 +101,14 @@ public struct CustomizeView: View {
         return Set(vendors.filter { !$0.legIntPurposes.filter(TCFCatalog.liEligiblePurposes.contains).isEmpty }.map(\.id))
     }
 
+    @State private var previousFocus: Focus?
+
+    private var lastFocusIsVendorRow: Bool {
+        if case .vendor = lastFocus { return true }
+        return false
+    }
+    private var lastVendorDetails: Focus? { vendors.last.map { .vendorDetails($0.id) } }
+
     /// The last focusable control: focusing it also scrolls "About your
     /// choices" (plain text, never focused) up into view.
     private var lastFocus: Focus {
@@ -94,6 +119,64 @@ public struct CustomizeView: View {
 
     public var body: some View {
         let t = theme
+        ZStack {
+            preferences(t)
+                // Kept alive under the details page, so the list keeps its
+                // scroll position and the row can take the focus back.
+                .opacity(detailVendor == nil ? 1 : 0)
+                .disabled(detailVendor != nil)
+                .accessibilityHidden(detailVendor != nil)
+            if let v = detailVendor {
+                VendorDetailsView(
+                    vendor: v,
+                    names: names,
+                    theme: t,
+                    showLIControl: withLI && liVendors.contains(v.id),
+                    withLI: withLI,
+                    locale: locale,
+                    apiBaseUrl: apiBaseUrl,
+                    consent: member($vendorOn, v.id),
+                    legitimateInterest: member($vendorLIOn, v.id),
+                    onBack: closeDetails
+                )
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(t.bg.ignoresSafeArea())
+        .ignoresSafeArea()
+        .tint(t.primary)
+        // On a details page Menu must not dismiss the whole cover (the system
+        // does that before any `onExitCommand` runs): keep it, and go back to
+        // the list instead.
+        .interactiveDismissDisabled(detailVendor != nil)
+        #if os(tvOS)
+        // Back (Menu): from a details page to the vendor list; from here to
+        // layer 1 without saving.
+        .onExitCommand { if detailVendor != nil { closeDetails() } else { onClose() } }
+        #endif
+    }
+
+    private func openDetails(_ v: GvlVendor) {
+        returnTo = nil
+        withAnimation(.easeOut(duration: 0.15)) { detailVendor = v }
+    }
+
+    private func closeDetails() {
+        guard let id = detailVendor?.id else { return }
+        returnTo = id
+        withAnimation(.easeOut(duration: 0.15)) { detailVendor = nil }
+        // The row is focusable again only once the list is re-enabled; retry
+        // until the engine takes it (onChange clears `returnTo`).
+        for delay in [0.05, 0.25, 0.5, 0.9] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard returnTo == id else { return }
+                focus = .vendor(id)
+            }
+        }
+    }
+
+    private func preferences(_ t: CustomizeTheme) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             header(t)
             ScrollViewReader { proxy in
@@ -103,7 +186,16 @@ public struct CustomizeView: View {
                 }
                 .onChange(of: focus) { f in
                     if f != nil && f != .acceptAll { landed = true }
-                    guard f == lastFocus else { return }
+                    if let id = returnTo, f == .vendor(id) { returnTo = nil }
+                    // Up/Down from a "Details ›" lands on the next row's
+                    // "Details ›" (it sits right below): move it to the row.
+                    if case .vendorDetails(let id)? = f, case .vendorDetails(let from)? = previousFocus, id != from {
+                        previousFocus = f
+                        focus = .vendor(id)
+                        return
+                    }
+                    previousFocus = f
+                    guard f == lastFocus || (lastFocusIsVendorRow && f == lastVendorDetails) else { return }
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Anchor.end, anchor: .bottom) }
                 }
                 .onAppear {
@@ -135,11 +227,8 @@ public struct CustomizeView: View {
         // The 160 / 56 margins are measured from the screen edge, not the
         // tvOS overscan safe area.
         .ignoresSafeArea()
-        .tint(t.primary)
         #if os(tvOS)
         .focusScope(focusScope)
-        // Back (Menu) returns to layer 1 without saving.
-        .onExitCommand(perform: onClose)
         #endif
     }
 
@@ -159,7 +248,7 @@ public struct CustomizeView: View {
                     #endif
                 button("Save choices", .save) { onSave(purposeOn, sfOn, vendorOn, purposeLIOn, vendorLIOn) }
                 Spacer(minLength: 24)
-                Text(Self.keyHint)
+                keyHintText(t)
                     .font(.system(size: 18))
                     .foregroundStyle(t.muted)
                     .lineLimit(1)
@@ -173,6 +262,22 @@ public struct CustomizeView: View {
 
     /// The remote's keys, at the end of the header row.
     static let keyHint = "↑ ↓ Move · OK Switch · Back Return"
+    /// The same while a vendor row (or its "Details ›") has the focus.
+    static let vendorKeyHint = "↑ ↓ Move · OK Switch · → Details · Back Return"
+
+    private var vendorRowFocused: Bool {
+        switch focus {
+        case .vendor?, .vendorDetails?, .vendorLI?: return true
+        default: return false
+        }
+    }
+
+    private func keyHintText(_ t: CustomizeTheme) -> Text {
+        guard vendorRowFocused else { return Text(Self.keyHint) }
+        return Text("↑ ↓ Move · OK Switch · ")
+            + Text("→ Details").fontWeight(.semibold).foregroundColor(t.fg)
+            + Text(" · Back Return")
+    }
 
     // MARK: - list (scrolls)
 
@@ -327,20 +432,64 @@ public struct CustomizeView: View {
 
     @ViewBuilder
     private func vendorRows(_ v: GvlVendor, t: CustomizeTheme) -> some View {
-        toggleRow(isOn: member($vendorOn, v.id), focusID: .vendor(v.id), t: t) {
-            Text(v.name)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(t.fg)
-            // TCF v2.2 vendor disclosures (#17/#24/#27/#28).
-            let meta = v.disclosure(names: names)
-            if !meta.isEmpty {
-                Text(meta)
-                    .font(.system(size: 18))
-                    .lineSpacing(CustomizeTheme.noteLineSpacing)
-                    .foregroundStyle(t.muted)
-                    .padding(.top, 8)
+        let isOn = member($vendorOn, v.id)
+        let rowFocused = focus == .vendor(v.id) || focus == .vendorDetails(v.id)
+        let rowShape = RoundedRectangle(cornerRadius: t.rowRadius)
+        HStack(spacing: 0) {
+            // The row itself: OK switches the vendor.
+            Button { isOn.wrappedValue.toggle() } label: {
+                HStack(spacing: 0) {
+                    VendorBadge(name: v.name, size: 52, fontSize: 19, theme: t)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(v.name)
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(t.fg)
+                            .lineLimit(1)
+                        // Purposes, legitimate interest, cookies, retention; the
+                        // full disclosure is on the details page.
+                        Text(VendorFormat.summary(v))
+                            .font(.system(size: 17))
+                            .foregroundStyle(t.muted)
+                            .lineLimit(2)
+                    }
+                    .padding(.leading, 22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !v.legIntPurposes.isEmpty {
+                        Text("Legitimate interest")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(t.muted)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .overlay(t.chipShape.stroke(t.line2, lineWidth: 1.5))
+                            .padding(.leading, 16)
+                    }
+                }
+                .padding(.leading, 24)
+                .padding(.vertical, 18)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(VendorRowButtonStyle())
+            .focused($focus, equals: .vendor(v.id))
+            .accessibilityValue(isOn.wrappedValue ? "On" : "Off")
+
+            // Right from the row: opens the details page.
+            Button { openDetails(v) } label: {
+                HStack(spacing: 10) {
+                    Text("Details")
+                    Image(systemName: "chevron.forward").font(.system(size: 17, weight: .bold))
+                }
+            }
+            .buttonStyle(VendorDetailsButtonStyle(theme: t))
+            .focused($focus, equals: .vendorDetails(v.id))
+            .accessibilityLabel(Text("Details, \(v.name)"))
+            .padding(.leading, 20)
+
+            CustomizeSwitch(isOn: isOn.wrappedValue, theme: t)
+                .padding(.leading, 22)
+                .padding(.trailing, 24)
         }
+        .background(rowShape.fill(rowFocused ? t.focusBg : Color.clear))
+        .overlay(rowShape.strokeBorder(t.primary, lineWidth: 3).opacity(rowFocused ? 1 : 0))
         if withLI && liVendors.contains(v.id) {
             hairline(t)
             liRow(isOn: member($vendorLIOn, v.id), focusID: .vendorLI(v.id), t: t)
@@ -433,6 +582,8 @@ struct CustomizeTheme {
 
     var muted: Color { fg.opacity(0.72) }
     var line: Color { fg.opacity(0.16) }
+    /// A stronger outline (the "Legitimate interest" tag).
+    var line2: Color { fg.opacity(0.24) }
     var tint: Color { fg.opacity(0.06) }
     var focusBg: Color { primary.opacity(0.14) }
 
@@ -449,6 +600,30 @@ struct CustomizeTheme {
         }
     }
 
+    /// The vendor initials badge: a circle for pill, 12 rounded, 2 square.
+    func badgeRadius(_ size: CGFloat) -> CGFloat {
+        switch shape {
+        case .pill: return size / 2
+        case .rounded: return 12
+        case .square: return 2
+        }
+    }
+    /// Chips and tags: capsule / 8 / 0.
+    var chipShape: AnyShape {
+        switch shape {
+        case .pill: return AnyShape(Capsule())
+        case .rounded: return AnyShape(RoundedRectangle(cornerRadius: 8))
+        case .square: return AnyShape(Rectangle())
+        }
+    }
+    /// The buttons' shape (capsule / 10 / 0), for the "Details ›" pill.
+    var buttonShape: AnyShape {
+        if let r = shape.radii.button { return AnyShape(RoundedRectangle(cornerRadius: r)) }
+        return AnyShape(Capsule())
+    }
+    /// The QR code's white square (10 / 8 / 0), as on the banner.
+    var qrRadius: CGFloat { shape.radii.qr }
+
     static let sidePadding: CGFloat = 160
     /// 18 pt text at a 1.5 line height.
     static let noteLineSpacing: CGFloat = 5.5
@@ -458,13 +633,18 @@ struct CustomizeTheme {
 /// 3 pt `primary` ring inside the row edge.
 struct CustomizeRowStyle: ButtonStyle {
     let theme: CustomizeTheme
+    var horizontalPadding: CGFloat = 24
+    var verticalPadding: CGFloat = 18
     func makeBody(configuration: Configuration) -> some View {
-        CustomizeRowBody(theme: theme, configuration: configuration)
+        CustomizeRowBody(theme: theme, horizontalPadding: horizontalPadding, verticalPadding: verticalPadding,
+                         configuration: configuration)
     }
 }
 
 private struct CustomizeRowBody: View {
     let theme: CustomizeTheme
+    let horizontalPadding: CGFloat
+    let verticalPadding: CGFloat
     let configuration: ButtonStyle.Configuration
     @Environment(\.isFocused) private var isFocused
     @Environment(\.cpPreviewFocused) private var previewFocused
@@ -473,12 +653,45 @@ private struct CustomizeRowBody: View {
         let focused = isFocused || previewFocused
         let shape = RoundedRectangle(cornerRadius: theme.rowRadius)
         configuration.label
-            .padding(.horizontal, 24)
-            .padding(.vertical, 18)
+            .padding(.horizontal, horizontalPadding)
+            .padding(.vertical, verticalPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(shape.fill(focused ? theme.focusBg : Color.clear))
             .overlay(shape.strokeBorder(theme.primary, lineWidth: 3).opacity(focused ? 1 : 0))
             .contentShape(Rectangle())
+    }
+}
+
+/// The vendor row's own button: no look of its own (the row draws the focus).
+struct VendorRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+/// "Details ›" on a vendor row: 44 high, 19 semibold, the button corners;
+/// focused = primary fill with primary-text label.
+struct VendorDetailsButtonStyle: ButtonStyle {
+    let theme: CustomizeTheme
+    func makeBody(configuration: Configuration) -> some View {
+        VendorDetailsButtonBody(theme: theme, configuration: configuration)
+    }
+}
+
+private struct VendorDetailsButtonBody: View {
+    let theme: CustomizeTheme
+    let configuration: ButtonStyle.Configuration
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.cpPreviewFocused) private var previewFocused
+
+    var body: some View {
+        let focused = isFocused || previewFocused
+        configuration.label
+            .font(.system(size: 19, weight: .semibold))
+            .lineLimit(1)
+            .foregroundStyle(focused ? theme.primaryText : theme.fg)
+            .padding(.horizontal, 20)
+            .frame(height: 44)
+            .background(theme.buttonShape.fill(focused ? theme.primary : Color.clear))
+            .animation(.easeOut(duration: 0.12), value: focused)
     }
 }
 

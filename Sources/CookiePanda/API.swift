@@ -96,6 +96,8 @@ public struct GvlVendor: Identifiable, Sendable {
     /// `dataRetention.purposes` — per-purpose retention. Required because some
     /// vendors declare `stdRetention: 0` and ONLY these (#19/#27).
     public let purposeRetention: [Int: Int]
+    /// `dataRetention.specialPurposes` — per-special-purpose retention, in days.
+    public let specialPurposeRetention: [Int: Int]
     /// Declared data-category ids (GVL `dataCategories`).
     public let dataDeclaration: [Int]
 
@@ -116,6 +118,7 @@ public struct GvlVendor: Identifiable, Sendable {
         deviceStorageDisclosureUrl: String? = nil,
         stdRetention: Int? = nil,
         purposeRetention: [Int: Int] = [:],
+        specialPurposeRetention: [Int: Int] = [:],
         dataDeclaration: [Int] = []
     ) {
         self.id = id
@@ -134,6 +137,7 @@ public struct GvlVendor: Identifiable, Sendable {
         self.deviceStorageDisclosureUrl = deviceStorageDisclosureUrl
         self.stdRetention = stdRetention
         self.purposeRetention = purposeRetention
+        self.specialPurposeRetention = specialPurposeRetention
         self.dataDeclaration = dataDeclaration
     }
 
@@ -307,12 +311,16 @@ public actor CookiePandaAPI {
                 let dr = v["dataRetention"] as? [String: Any]
                 let retention = dr?["stdRetention"] as? NSNumber
                 // Per-purpose retention: keys are STRINGS in JSON — parse, don't cast.
-                var perPurpose = [Int: Int]()
-                if let pr = dr?["purposes"] as? [String: Any] {
-                    for (k, val) in pr {
-                        if let pid = Int(k), let days = (val as? NSNumber)?.intValue { perPurpose[pid] = days }
+                func perId(_ key: String) -> [Int: Int] {
+                    var out = [Int: Int]()
+                    if let pr = dr?[key] as? [String: Any] {
+                        for (k, val) in pr {
+                            if let pid = Int(k), let days = (val as? NSNumber)?.intValue { out[pid] = days }
+                        }
                     }
+                    return out
                 }
+                let perPurpose = perId("purposes")
                 // v2.2+ per-language URLs (privacy policy + legitimate-interest claim).
                 var urls = [(langId: String, privacy: String?, legIntClaim: String?)]()
                 if let raw = v["urls"] as? [[String: Any]] {
@@ -341,6 +349,7 @@ public actor CookiePandaAPI {
                     deviceStorageDisclosureUrl: v["deviceStorageDisclosureUrl"] as? String,
                     stdRetention: retention?.intValue,
                     purposeRetention: perPurpose,
+                    specialPurposeRetention: perId("specialPurposes"),
                     dataDeclaration: dataDecl
                 ))
             }
