@@ -499,9 +499,12 @@ struct TVConsentButtonStyle: ButtonStyle {
     var fontSize: CGFloat? = nil
     /// Fill the width offered (the stacked buttons of panel and drawer).
     var fullWidth: Bool = false
+    /// The narrowest a (non-link) button gets: 180 on layer 1, 220 in Customize.
+    var minWidth: CGFloat = 180
     func makeBody(configuration: Configuration) -> some View {
         TVConsentButtonLabel(config: config, link: link, onDark: onDark, height: height,
-                             fontSize: fontSize, fullWidth: fullWidth, configuration: configuration)
+                             fontSize: fontSize, fullWidth: fullWidth, minWidth: minWidth,
+                             configuration: configuration)
     }
 }
 
@@ -512,6 +515,7 @@ private struct TVConsentButtonLabel: View {
     let height: CGFloat
     let fontSize: CGFloat?
     let fullWidth: Bool
+    let minWidth: CGFloat
     let configuration: ButtonStyle.Configuration
     @Environment(\.isFocused) private var isFocused
     @Environment(\.cpPreviewFocused) private var previewFocused
@@ -530,7 +534,7 @@ private struct TVConsentButtonLabel: View {
             .font(.system(size: fontSize ?? (link ? 21 : 22), weight: .medium))
             .lineLimit(1)
             .padding(.horizontal, link ? 20 : 28)
-            .frame(minWidth: link || fullWidth ? 0 : 180, maxWidth: fullWidth ? .infinity : nil, minHeight: height)
+            .frame(minWidth: link || fullWidth ? 0 : minWidth, maxWidth: fullWidth ? .infinity : nil, minHeight: height)
             .foregroundStyle(focused ? onFill : ink)
             .background(shape.fill(focused ? fill : Color.clear))
             .overlay(shape.stroke(focused || link ? Color.clear : ink.opacity(onDark ? 0.3 : 1), lineWidth: 2))

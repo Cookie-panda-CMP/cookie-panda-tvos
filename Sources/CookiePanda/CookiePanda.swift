@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Cookie Panda tvOS SDK version (also the recommended SwiftPM release tag).
 public enum CookiePandaSDK {
-    public static let version = "0.4.8"
+    public static let version = "0.4.9"
 }
 
 /// Public re-show entry point (TCF v2.2 policy checks #31/#32 — withdrawal must
@@ -254,6 +254,10 @@ struct CookiePandaContainer<Child: View>: View {
     }
 
     var body: some View {
+        // Read here, not only inside the cover's content closure: a @State the
+        // body never reads doesn't re-render it, so the cover was built with the
+        // stale value and "See our N partners" opened layer 2 at the top.
+        let jumpToVendors = openVendorList
         ZStack {
             child
             if ready && showBanner && phoneWaiting && !showCustomize {
@@ -269,7 +273,7 @@ struct CookiePandaContainer<Child: View>: View {
                             vendors: allVendors,
                             names: gvlNames,
                             withLI: liMode,
-                            openVendorList: openVendorList,
+                            openVendorList: jumpToVendors,
                             onSave: { purposes, sf, vendors, purposeLI, vendorLI in
                                 showCustomize = false
                                 let hasAd = !purposes.isDisjoint(with: [2, 3, 4, 5, 6, 11])
